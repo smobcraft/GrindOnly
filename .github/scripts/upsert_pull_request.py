@@ -173,6 +173,99 @@ def _with_body_file(arguments, body):
         return _run([*arguments, "--body-file", str(body_path)])
 
 
+def _find_open_pull_requests(repository, branch, base):
+    owner = repository.split("/", 1)[0]
+    return _gh_json(
+        "pr",
+        "list",
+        "--repo",
+        repository,
+        "--head",
+        f"{owner}:{branch}",
+        "--base",
+        base,
+        "--state",
+        "open",
+        "--json",
+        "number,body,labels",
+        "--limit",
+        "5",
+    )
+
+
+def _find_open_pull_request_by_branch(repository, branch, base):
+    try:
+        pull_request = _gh_json(
+            "pr",
+            "view",
+            branch,
+            "--repo",
+            repository,
+            "--json",
+            "number,body,labels,headRefName,baseRefName,state",
+        )
+    except subprocess.CalledProcessError:
+        return None
+    if (
+        pull_request.get("state") == "OPEN"
+        and pull_request.get("headRefName") == branch
+        and pull_request.get("baseRefName") == base
+    ):
+        return pull_request
+    return None
+
+
+def _edit_existing_pull_request(repository, pull_request, title, sections):
+    body = pull_request.get("body") or TEMPLATE_PATH.read_text(encoding="utf-8")
+    if not pull_request.get("body"):
+        body = render_new_body(body, sections)
+    else:
+        body = update_generated_body(body, sections)
+    arguments = [
+        "gh",
+        "pr",
+        "edit",
+        str(pull_request["number"]),
+        "--repo",
+        repository,
+        "--title",
+        title,
+    ]
+    existing_labels = {
+        item.get("name") for item in pull_request.get("labels", [])
+    }
+    label, _ = classify_subject(title)
+    for managed_label in MANAGED_LABELS:
+        if managed_label in existing_labels and managed_label != label:
+            arguments.extend(["--remove-label", managed_label])
+    if label and label not in existing_labels:
+        arguments.extend(["--add-label", label])
+    return _with_body_file(arguments, body)
+
+
+def _create_pull_request(arguments, body, repository, branch, base, title, sections):
+    try:
+        return _with_body_file(arguments, body)
+    except subprocess.CalledProcessError as create_error:
+        existing = _find_open_pull_requests(repository, branch, base)
+        if len(existing) > 1:
+            raise RuntimeError(
+                "Multiple open pull requests found for the same branch and base"
+            ) from create_error
+        if not existing:
+            pull_request = _find_open_pull_request_by_branch(
+                repository,
+                branch,
+                base,
+            )
+            if pull_request:
+                existing = [pull_request]
+            else:
+                raise
+        print("An open pull request appeared during creation; updating it.")
+        return _edit_existing_pull_request(repository, existing[0], title, sections)
+
+
 def main():
     repository = os.environ["GITHUB_REPOSITORY"]
     branch = os.environ["GITHUB_REF_NAME"]
@@ -209,23 +302,7 @@ def main():
         shortstat,
     )
 
-    owner = repository.split("/", 1)[0]
-    existing = _gh_json(
-        "pr",
-        "list",
-        "--repo",
-        repository,
-        "--head",
-        f"{owner}:{branch}",
-        "--base",
-        base,
-        "--state",
-        "open",
-        "--json",
-        "number,body,labels",
-        "--limit",
-        "5",
-    )
+    existing = _find_open_pull_requests(repository, branch, base)
     if len(existing) > 1:
         raise RuntimeError("Multiple open pull requests found for the same branch and base")
 
@@ -234,31 +311,7 @@ def main():
         _ensure_label(repository, label)
 
     if existing:
-        pull_request = existing[0]
-        body = pull_request.get("body") or TEMPLATE_PATH.read_text(encoding="utf-8")
-        if not pull_request.get("body"):
-            body = render_new_body(body, sections)
-        else:
-            body = update_generated_body(body, sections)
-        arguments = [
-            "gh",
-            "pr",
-            "edit",
-            str(pull_request["number"]),
-            "--repo",
-            repository,
-            "--title",
-            title,
-        ]
-        existing_labels = {
-            item.get("name") for item in pull_request.get("labels", [])
-        }
-        for managed_label in MANAGED_LABELS:
-            if managed_label in existing_labels and managed_label != label:
-                arguments.extend(["--remove-label", managed_label])
-        if label and label not in existing_labels:
-            arguments.extend(["--add-label", label])
-        result = _with_body_file(arguments, body)
+        result = _edit_existing_pull_request(repository, existing[0], title, sections)
         print(result)
     else:
         template = TEMPLATE_PATH.read_text(encoding="utf-8")
@@ -278,7 +331,17 @@ def main():
         ]
         if label:
             arguments.extend(["--label", label])
-        print(_with_body_file(arguments, body))
+        print(
+            _create_pull_request(
+                arguments,
+                body,
+                repository,
+                branch,
+                base,
+                title,
+                sections,
+            )
+        )
 
 
 if __name__ == "__main__":

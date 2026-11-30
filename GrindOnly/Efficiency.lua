@@ -37,9 +37,11 @@ function E.historicalBaselines(sessions,current,level,grindOnly)
     local totalWeight=0
     for _,entry in ipairs(observations) do totalWeight=totalWeight+entry.weight end
     local running=0
+    local halfWeight=totalWeight*.5
+    local tolerance=totalWeight*1e-12
     for _,entry in ipairs(observations) do
       running=running+entry.weight
-      if running>=totalWeight*.5 then return entry.rate,#observations end
+      if running+tolerance>=halfWeight then return entry.rate,#observations end
     end
     return nil,#observations
   end
