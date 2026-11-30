@@ -1,0 +1,11 @@
+changelog:
+  categories:
+    - title: "Feature updates"
+      labels:
+        - "release-feature"
+    - title: "Bug fixes"
+      labels:
+        - "release-bugfix"
+    - title: "Other changes"
+      labels:
+        - "*"

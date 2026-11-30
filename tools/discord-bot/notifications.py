@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from datetime import datetime, timezone
 from urllib.parse import quote
 
@@ -9,6 +10,8 @@ import discord
 
 LOGGER = logging.getLogger(__name__)
 PAGE_SIZE = 100
+RELEASE_SUMMARY_MAX_LENGTH = 1200
+RELEASE_ITEMS_PER_CATEGORY = 3
 
 
 class GitHubResponseError(Exception):
@@ -43,7 +46,62 @@ def _release_message(repository, release):
     tag = release.get("tag_name") or ""
     tag_path = quote(tag, safe="")
     url = f"https://github.com/{repository}/releases/tag/{tag_path}"
-    return f"New Grind Only release: **{_escaped(name, 180)}** (`{_escaped(tag, 80)}`)\n{url}"
+    message = (
+        f"New Grind Only release: **{_escaped(name, 180)}** "
+        f"(`{_escaped(tag, 80)}`)"
+    )
+    summary = _release_summary(release.get("body"))
+    if summary:
+        message += f"\n\n{summary}"
+    return f"{message}\n{url}"
+
+
+def _release_summary(body):
+    if not isinstance(body, str) or not body.strip():
+        return ""
+
+    sections = {}
+    omitted = set()
+    current_section = "Updates"
+    for raw_line in body.splitlines():
+        line = raw_line.strip()
+        heading_match = re.match(r"^#{2,3}\s+(.+)$", line)
+        if heading_match:
+            heading = heading_match.group(1).strip()
+            normalized_heading = heading.casefold()
+            if normalized_heading == "new contributors":
+                current_section = None
+            elif normalized_heading == "what's changed":
+                current_section = "Updates"
+            else:
+                current_section = heading
+                sections.setdefault(current_section, [])
+            continue
+        if current_section is None or not line.startswith(("* ", "- ")):
+            continue
+        item = line[2:].strip()
+        if not item:
+            continue
+        items = sections.setdefault(current_section, [])
+        if len(items) < RELEASE_ITEMS_PER_CATEGORY:
+            items.append(_escaped(item, 180))
+        else:
+            omitted.add(current_section)
+
+    lines = []
+    for heading, items in sections.items():
+        if not items:
+            continue
+        if heading != "Updates":
+            lines.append(f"**{_escaped(heading, 120)}**")
+        lines.extend(f"• {item}" for item in items)
+        if heading in omitted:
+            lines.append("• More updates; see the full release notes.")
+
+    summary = "\n".join(lines)
+    if len(summary) > RELEASE_SUMMARY_MAX_LENGTH:
+        summary = summary[: RELEASE_SUMMARY_MAX_LENGTH - 3].rstrip() + "..."
+    return summary
 
 
 def _issue_message(repository, issue, previous_signature):

@@ -11,9 +11,8 @@ import aiohttp
 import discord
 
 BOT_DIR = Path(__file__).resolve().parents[1] / "tools" / "discord-bot"
-sys.path.insert(0, str(BOT_DIR))
 
-import bot  # noqa: E402
+from discord_bot_test_support import bot
 from instance_lock import AlreadyRunningError, InstanceLock
 from logging_setup import SecretRedactingFormatter
 

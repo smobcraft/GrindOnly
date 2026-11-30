@@ -30,7 +30,7 @@ For upgrades, close the game and replace only the addon folder. Keep `WTF/Accoun
 
 | Feature | How to use |
 | --- | --- |
-| Live dashboard | Left-click the Grind Only minimap icon to toggle the dashboard, or type `/wgf show`; drag/resize the panel. Rolling 15-minute gold and XP rates, session totals, buff status and efficiency. |
+| Live dashboard | Left-click the Grind Only minimap icon to toggle the dashboard, or type `/wgf show`; drag/resize the panel. Rolling 15-minute gold and XP rates, session totals, buff status, playtime-yield grade and estimated grind-focused grade. |
 | Overview | `/wgf stats` → Overview for session history. |
 | Mobs | Stats → Mobs; select a row for observed kills, earnings and attributed drops. |
 | Loot | Stats → Loot; select an item for recorded sources; hover for native item tooltip. |
@@ -39,10 +39,10 @@ For upgrades, close the game and replace only the addon folder. Keep `WTF/Accoun
 | Trends | Stats → Trends; choose Day, Week or Month. |
 | Notable | Stats → Notable; switch value/rarity sorting. |
 | Combat | Stats → Combat for approximate target timing and gaps. |
-| Efficiency | Stats → Efficiency or `/wgf eff`; compare gold and XP rates with comparable historical sessions. |
+| Efficiency | Stats → Efficiency or `/wgf eff`; compare playtime yields with comparable history and view the separate estimated grind grade. |
 | Buffs | Stats → Buffs or `/wgf buffs`; configure tracked and custom buffs. |
 | Explorer | Stats → Explorer; search by name or ID, select category, click results and page through details. Items, NPCs, quests, objects, zones and personal history. |
-| Mob Atlas | `/goatlas <mob name>` to search; `/goatlas map` for map pins. Use map checkbox and level filters. |
+| Mob Atlas | `/goatlas <mob name>` to search; `/goatlas map` for map pins. Pins are off by default; middle-click the minimap button or use the world-map checkbox to toggle them. Use level filters to narrow map pins. |
 | Notable loot | Hover a living NPC; native tooltip shows up to five selected drops when supported. |
 | Predictive grinding | Hover a living NPC; estimated gold/hr and XP/hr. `/goatlas prediction detail` reveals assumptions and per-kill rates. |
 
@@ -76,13 +76,13 @@ Explorer and predictive tooltip screenshots will be added when current captures 
 
 `/wgf` and `/grindonly` are aliases. No argument toggles the dashboard. Subcommands: `show`, `hide`, `stats`, `buffs`, `spots`, `eff` (or `efficiency`), `mob <row number>`, `reset` (starts a new session, not a history wipe), `debug` (cast diagnostics).
 
-The separate Discord feedback bot accepts reports through commands and an own-message context menu with an editable preview. Supported image attachments are linked from Discord and may expire. `/approve <issue number>` records a content-revision approval and adds an `ai-ready` label; it does not authorize automated code execution. Autonomous issue-to-PR work is deferred. See [bot setup and security details](tools/discord-bot/README.md).
+The separate Discord feedback bot accepts reports through commands and an own-message context menu with an editable preview. Supported image attachments are linked from Discord and may expire. `/approve <issue number>` records a content-revision approval and adds an `ai-ready` label; it does not authorize automated code execution. A separate GitHub Action opens or updates a PR when a branch is pushed to this repository; it uses the latest commit subject as the PR title and summarizes commit messages and changed files, not prompts sent in this chat. Start the latest commit subject with `feat:` or `fix:` to categorize its release note; other subjects go under “Other changes.” This is not issue-to-PR code generation. See [bot setup and security details](tools/discord-bot/README.md).
 
-`/goatlas` opens the atlas; `/goatlas <name>` searches; `/goatlas map` opens the map; `/goatlas level <min> <max>` filters map levels; `/goatlas tooltip on|off|toggle` controls notable loot; `/goatlas prediction on|off|detail|compact` controls forecasts; `/goatlas debug` prints database/map/hook diagnostics.
+`/goatlas` opens the atlas; `/goatlas <name>` searches; `/goatlas map` opens the map; middle-click the minimap button or use the world-map checkbox to toggle persisted map pins (off by default); `/goatlas level <min> <max>` filters map levels; `/goatlas tooltip on|off|toggle` controls notable loot; `/goatlas prediction on|off|detail|compact` controls forecasts; `/goatlas debug` prints database/map/hook diagnostics.
 
 ## Understanding the numbers
 
-Gold is looted coin plus vendor sell value, not auction-house profit. Mailbox rewards are excluded; other chat loot may be counted. XP tracking measures character XP changes, including quests. Kills are target-based and can miss AoE or untargeted deaths. Efficiency needs at least three comparable historical sessions of five minutes or more; live scoring begins after five minutes. Predictions use historical session throughput, database loot probabilities and a provisional solo XP formula with a rested-pool cap. They are estimates, not guaranteed rewards. Missing history or prices can prevent forecasts. See [known issues](docs/KNOWN_ISSUES.md).
+Gold is looted coin plus vendor sell value, not auction-house profit. Mailbox rewards and loot reported for other party members are excluded; personal non-grinding loot from chat may still count. XP tracking measures character XP changes, including quests. The playtime-yield grade divides rewards by all elapsed addon session time, so travel, dungeons and idle time count. The separate grind estimate counts time while a hostile NPC target is observed during combat, plus a two-minute grace after the last qualifying observation; dungeon mobs count when observed. It is not actual combat uptime: it may include nearby non-grind rewards during that grace and miss untargeted/AoE activity. Its baseline needs three comparable new sessions with at least five active minutes each; older history is not backfilled. Predictions use historical session throughput, database loot probabilities and a provisional solo XP formula with a rested-pool cap. They are estimates, not guaranteed rewards. Missing history or prices can prevent forecasts. See [known issues](docs/KNOWN_ISSUES.md).
 
 ## Feedback and development
 

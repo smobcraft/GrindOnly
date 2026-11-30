@@ -4,7 +4,7 @@
 |---|---|---|
 | 00 Foundation | Audit, conservative cleanup, docs, baseline tests | Local package verified; publication blockers recorded |
 | 01 Repository | Repository readiness, issue labels, branch protection, public conversion | Repository is public and source/asset rights and license are confirmed; GitHub requires changes through a pull request, with exact rule configuration to review |
-| 02 CI/releases | PR checks, packaging, and release publication on merged addon changes with a reviewed TOC version | Validation passes; release tag is new; artifact and download are verified |
+| 02 CI/releases | CI on branch pushes and PR updates, automatic same-repository PR creation/updates, categorized release notes, and release publication on merged addon changes with a reviewed TOC version | `Addon CI / test` passes and is required by the GitHub branch rule; release tag is new; artifact, Discord announcement, and download are verified |
 | 03 Discord | Feedback commands, issue creation (including Discord-hosted image links), consent and status notifications | Mocked lifecycle tests pass; maintainer completes live verification |
 | 04 AI worker | Deferred: isolated worker, independently verified approval provenance, optional draft PRs | Separate authorization and safety review before implementation |
 | 05 Security | Least privilege, timeouts, logs, injection tests, kill switch | Unauthorized jobs fail closed |
@@ -30,3 +30,5 @@ Implementation is split into maintainer-approved slices:
 | 03B.7 | End-to-end validation and phase completion | Mocked end-to-end suite passes; live checks and any remaining blockers are documented |
 
 Automated tests are required in every implementation slice. Phase 04 autonomous coding and PR creation are explicitly deferred and are not an exit criterion for Phase 03. The `ai-ready` label remains metadata only; any later worker must independently verify approval provenance and content integrity.
+
+The push-to-PR automation is separate from Phase 04: it uses the latest commit subject and branch diff to create/update a normal PR, and cannot access prompts sent in chat. GitHub branch protection is configured outside repository files; the maintainer must explicitly require the `Addon CI / test` status check before merge.

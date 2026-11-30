@@ -1,7 +1,9 @@
 -- Grind Only: session tracking, analytics, buffs and core UI.
 -- Session resets on login/reload. English client buff/loot messages assumed.
 local addon=CreateFrame('Frame')
-local S={start=0,money=0,vendor=0,pending={}}
+local GRIND_GRACE_SECONDS=120
+local S={start=0,money=0,vendor=0,pending={},grindTimeBuckets={}}
+local playerInCombat=false
 local function coin(c)
   c=math.max(0,math.floor(c or 0))
   return string.format('%dg %02ds %02dc',math.floor(c/10000),math.floor(c/100)%100,c%100)
@@ -38,14 +40,19 @@ local recordMetric, recordZoneXP
 local lastMetricBucket=nil
 recordMetric=function(kind,amount)
   if not H or not current or type(amount)~='number' or amount<=0 then return end
+  local now=GetTime()
+  local grindActive=now<=(S.grindActivityUntil or 0)
+  if grindActive then
+    if kind=='xp' then current.grindXP=(current.grindXP or 0)+amount
+    elseif kind=='coin' or kind=='vendor' then current.grindGold=(current.grindGold or 0)+amount end
+  end
   -- Live reward timestamps are session-local, never written to SavedVariables.
   if kind=='coin' or kind=='vendor' or kind=='xp' then
     local events=S.liveRewards or {};S.liveRewards=events
-    events[#events+1]={t=GetTime(),kind=kind,amount=amount}
+    events[#events+1]={t=now,kind=kind,amount=amount,grind=grindActive}
   end
   local a=H.analytics
   if not a then return end
-  local now=GetTime()
   local start=S.start or now
   local index=math.max(0,math.floor((now-start)/300))
   local key=tostring(current.started)..':'..tostring(index)
@@ -148,6 +155,7 @@ local function initHistory()
   current.subzone=(GetSubZoneText and GetSubZoneText()) or ''
   current.duration=0
   current.xp=0;current.level=UnitLevel and UnitLevel('player') or 0;current.levelStart=current.level;current.schema=4
+  current.grindSeconds=0;current.grindXP=0;current.grindGold=0
   current.timedKills=0;current.fightSeconds=0;current.gapSeconds=0;current.gapSamples=0;current.efficiencySamples={} 
   H.sessions[#H.sessions+1]=current
 end
@@ -370,6 +378,28 @@ local function updateZoneClock(dt)
   local d=bucket(H.days,dayKey());d.seconds=(d.seconds or 0)+dt
   current.zone=z;current.subzone=sub
   current.duration=(current.duration or 0)+dt
+  local now=GetTime()
+  local frameStart=now-dt
+  local grindUntil=S.grindActivityUntil or 0
+  local grindElapsed=math.max(0,math.min(dt,grindUntil-frameStart))
+  if grindElapsed>0 then
+    current.grindSeconds=(current.grindSeconds or 0)+grindElapsed
+    local cursor=now-grindElapsed
+    local remaining=grindElapsed
+    while remaining>0 do
+      local second=math.floor(cursor)
+      local portion=math.min(remaining,second+1-cursor)
+      local slot=second%901+1
+      local timeBucket=S.grindTimeBuckets[slot]
+      if not timeBucket or timeBucket.second~=second then
+        timeBucket={second=second,seconds=0}
+        S.grindTimeBuckets[slot]=timeBucket
+      end
+      timeBucket.seconds=timeBucket.seconds+portion
+      cursor=cursor+portion
+      remaining=remaining-portion
+    end
+  end
 end
 local panel=CreateFrame('Frame','GrindOnlyPanel',UIParent)
 panel:SetSize(460,250)
@@ -701,7 +731,9 @@ local function parseMoney(msg)
   return g*10000+s*100+c
 end
 local function reset()
-  S.start=GetTime();S.money=0;S.vendor=0;S.pending={};S.liveRewards={};xpLast=nil;levelLast=nil;sampleXP();update()
+  S.start=GetTime();S.money=0;S.vendor=0;S.pending={};S.liveRewards={};S.grindTimeBuckets={}
+  S.grindActivityUntil=0
+  xpLast=nil;levelLast=nil;sampleXP();update()
 end
 
 -- Historical analytics window, built with ordinary UI widgets (no external chart library).
@@ -1022,14 +1054,16 @@ local gradeBack=miniRect(12,-115,110,61,.11,.19,.19)
 local gradeNumber=miniText(panel,'GameFontNormalLarge',24,-127,pale)
 gradeNumber:SetText('--')
 local gradeCaption=miniText(panel,'GameFontHighlightSmall',24,-158,muted)
-gradeCaption:SetText('OVERALL / 10')
+gradeCaption:SetText('PLAYTIME / 10')
 local scoreHeading=miniText(panel,'GameFontHighlightSmall',151,-122,muted)
-scoreHeading:SetText('SCORES')
+scoreHeading:SetText('PLAYTIME RATES')
 local goldScore=miniText(panel,'GameFontNormalLarge',151,-140,pale)
 goldScore:SetText('Gold: --')
 local xpScore=miniText(panel,'GameFontNormalLarge',151,-164,pale)
 xpScore:SetText('XP/hr: --')
 local gradeFeedback=miniText(panel,'GameFontHighlightSmall',24,-178,muted)
+local grindScoreLabel=miniText(panel,'GameFontHighlightSmall',151,-180,muted)
+grindScoreLabel:SetText('Grind est: --')
 local miniRuleBottom=miniRect(12,-196,316,1,.30,.35,.41)
 local buffLabel=miniText(panel,'GameFontNormal',16,-209,gold)
 local buffValues=miniText(panel,'GameFontHighlight',109,-208,pale)
@@ -1087,6 +1121,7 @@ local function layoutForSize()
   miniSessionXP:SetWidth(w-x-16)
   miniXP:SetWidth(x-25)
   buffValues:SetWidth(w-125)
+  grindScoreLabel:SetWidth(w-168)
   -- Spread the existing sections vertically as the panel grows or shrinks.
   -- At the new 239px default height, every position is identical to v0.9.7.
   local h=math.max(285,math.min(480,panel:GetHeight()))
@@ -1105,6 +1140,7 @@ local function layoutForSize()
   reposition(goldScore,151,-140-mid)
   reposition(xpScore,151,-164-mid)
   reposition(gradeFeedback,24,-178-mid)
+  reposition(grindScoreLabel,151,-180-mid)
   reposition(miniRuleBottom,12,-196-bottom)
   reposition(buffLabel,16,-209-bottom)
   reposition(buffValues,109,-208-bottom)
@@ -1120,34 +1156,15 @@ local function ratingColor(score)
   return 1,.26,.25
 end
 local function rating(rate,baseline)
-  if not baseline or baseline<=0 then return nil end
-  return math.max(1,math.min(10,5+5*(rate/baseline-1)))
+  return GrindOnlyEfficiency.rating(rate,baseline)
 end
-local function historicalBaseline(metric,level)
+local function historicalBaseline(metric,level,grindOnly)
   if not H then return nil,nil end
-  local observations={}
-  local totalWeight=0
-  for _,entry in ipairs(H.sessions or {}) do
-    local age=entry.duration or 0
-    local lev=entry.levelStart or entry.level
-    local diff=type(lev)=='number' and type(level)=='number' and math.abs(lev-level) or 99
-    local weight=(diff==0 and 1) or (diff==1 and .75) or (diff==2 and .4) or (diff==3 and .15) or 0
-    local value
-    if metric=='xp' then value=entry.xp else value=(entry.coin or 0)+(entry.vendor or 0) end
-    if entry~=current and age>=300 and weight>0 and type(value)=='number' and value>=0 then
-      local rate=value*3600/age
-      observations[#observations+1]={rate=rate,weight=weight*math.min(1,age/1800)}
-    end
-  end
-  if #observations<3 then return nil,#observations end
-  table.sort(observations,function(a,b) return a.rate<b.rate end)
-  for _,v in ipairs(observations) do totalWeight=totalWeight+v.weight end
-  local running=0
-  for _,v in ipairs(observations) do
-    running=running+v.weight
-    if running>=totalWeight*.5 then return v.rate,#observations end
-  end
-  return nil,#observations
+  return GrindOnlyEfficiency.historicalBaseline(H.sessions,current,metric,level,grindOnly)
+end
+local function historicalBaselines(level,grindOnly)
+  if not H then return nil,nil end
+  return GrindOnlyEfficiency.historicalBaselines(H.sessions,current,level,grindOnly)
 end
 -- Shared live scoring baseline for predictive tooltip; no duration penalty.
 function GrindOnlyForecastContext(level,goldRate,xpRate)
@@ -1157,25 +1174,14 @@ function GrindOnlyForecastContext(level,goldRate,xpRate)
 end
 -- Exact timestamped rewards, including zero-reward time, over the last 15 minutes.
 local function rollingRates(now)
-  local seconds=math.max(0,now-S.start)
-  local window=math.min(900,seconds)
-  local cutoff=now-window
-  local events=S.liveRewards or {}
-  local kept={}
-  local goldTotal,xpTotal=0,0
-  for _,event in ipairs(events) do
-    if event.t>=cutoff then
-      kept[#kept+1]=event
-      if event.kind=='xp' then xpTotal=xpTotal+event.amount
-      else goldTotal=goldTotal+event.amount end
-    end
-  end
-  S.liveRewards=kept
-  return goldTotal*3600/math.max(1,window),xpTotal*3600/math.max(1,window),seconds,window
+  local rates=GrindOnlyEfficiency.rollingRates(S.liveRewards,S.grindTimeBuckets,now,S.start)
+  S.liveRewards=rates.keptEvents
+  return rates
 end
 refreshMinimal=function()
   if S.start==0 then return end
-  local goldRate,xpRate,seconds,window=rollingRates(GetTime())
+  local rates=rollingRates(GetTime())
+  local goldRate,xpRate,seconds,window=rates.goldRate,rates.xpRate,rates.seconds,rates.window
   local earnings=(S.money or 0)+(S.vendor or 0)
   miniGold:SetText(seconds<15 and 'Calculating...' or coin(goldRate))
   miniTotal:SetText(coin(earnings))
@@ -1187,11 +1193,15 @@ refreshMinimal=function()
   miniSessionXP:SetText(xpNumber(sessionXP))
   local maxed=(UnitXPMax and safeNumber(UnitXPMax('player'))==0)
   local level=(UnitLevel and safeNumber(UnitLevel('player'))) or (current and current.level)
-  local baseG=historicalBaseline('gold',level)
-  local baseX=historicalBaseline('xp',level)
+  local baseG,baseX=historicalBaselines(level,false)
+  local grindBaseG,grindBaseX
+  if rates.grindSeconds>=300 then grindBaseG,grindBaseX=historicalBaselines(level,true) end
   -- Confidence is descriptive only; it never changes the performance score.
   local g=seconds>=300 and baseG and rating(goldRate,baseG) or nil
   local x=(not maxed and seconds>=300 and baseX and baseX>0) and rating(xpRate,baseX) or nil
+  local grindG=rates.grindSeconds>=300 and grindBaseG and rating(rates.grindGoldRate,grindBaseG) or nil
+  local grindX=(not maxed and rates.grindSeconds>=300 and grindBaseX and grindBaseX>0) and rating(rates.grindXPRate,grindBaseX) or nil
+  local grindScore=(grindG and grindX and (grindG+grindX)/2) or (maxed and grindG) or nil
   local function applyScore(label,score)
     if not score then
       label:SetText(label==goldScore and 'Gold: --' or 'XP/hr: --')
@@ -1204,6 +1214,20 @@ refreshMinimal=function()
   end
   applyScore(goldScore,g)
   applyScore(xpScore,x)
+  if grindScore then
+    local r,gg,b=ratingColor(grindScore)
+    grindScoreLabel:SetText(string.format('Grind est: %.1f',grindScore))
+    grindScoreLabel:SetTextColor(r,gg,b)
+  elseif rates.grindSeconds<300 then
+    grindScoreLabel:SetText('Grind est: collecting')
+    grindScoreLabel:SetTextColor(.60,.72,.84)
+  elseif not grindBaseG or (not maxed and not grindBaseX) then
+    grindScoreLabel:SetText('Grind est: building history')
+    grindScoreLabel:SetTextColor(.60,.72,.84)
+  else
+    grindScoreLabel:SetText('Grind est: --')
+    grindScoreLabel:SetTextColor(.60,.72,.84)
+  end
   local score=(g and x and (g+x)/2) or (maxed and g) or nil
   if score then
     local r,gg,b=ratingColor(score)
@@ -1701,7 +1725,7 @@ refreshStats=function()
     local avgGap=samples>0 and string.format('%.1fs',gap/samples) or 'n/a'
     local observed=math.max(0,current.duration or 0)
     local observedPct=observed>0 and 100*math.min(fight,observed)/observed or 0
-    body:SetText(string.format('|cffffcc77LIVE GRIND EFFICIENCY|r\nKills/hour: last 5m %.0f (%d)   15m %.0f (%d)   30m %.0f (%d)\nObserved kills: %d   Timed kills: %d\nAverage target-to-death: %s   Average between-kill gap: %s\nObserved target time / session: %.1f%% (NOT actual combat uptime)\n\n|cffffcc77SESSION KILL TREND|r\nKills per 5-minute interval. Only data collected since v0.7.0.\n\nMeasurements are target-based estimates; target switching and idle targeting distort timings.',r5,k5,r15,k15,r30,k30,current.kills or 0,timed,avg,avgGap,observedPct))
+    body:SetText(string.format('|cffffcc77LIVE GRIND EFFICIENCY|r\nKills/hour: last 5m %.0f (%d)   15m %.0f (%d)   30m %.0f (%d)\nObserved kills: %d   Timed kills: %d\nAverage target-to-death: %s   Average between-kill gap: %s\nObserved target time / session: %.1f%% (NOT actual combat uptime)\nAuto grind grade uses observed hostile targets during combat plus a 2-minute grace after the last qualifying observation; dungeon mobs count.\n\n|cffffcc77SESSION KILL TREND|r\nKills per 5-minute interval. Only data collected since v0.7.0.\n\nMeasurements are target-based estimates; target switching and idle targeting distort timings.',r5,k5,r15,k15,r30,k30,current.kills or 0,timed,avg,avgGap,observedPct))
     local values,labels={},{}
     local now=GetTime()
     for i=6,1,-1 do
@@ -1763,7 +1787,7 @@ buffsButton:SetScript('OnClick',function()openMainTab('Buffs')end)
 
 -- Forward declarations: login handler is defined before minimap implementation.
 local setMinimapPosition, setUIVisible, saveVisibility
-for _,ev in ipairs({'PLAYER_LOGIN','PLAYER_XP_UPDATE','PLAYER_LEVEL_UP','CHAT_MSG_LOOT','CHAT_MSG_MONEY','GET_ITEM_INFO_RECEIVED','UNIT_AURA','PLAYER_REGEN_ENABLED','PLAYER_ENTERING_WORLD','UNIT_SPELLCAST_SUCCEEDED','PLAYER_LOGOUT','ZONE_CHANGED_NEW_AREA','MAIL_SHOW','MAIL_CLOSED'}) do addon:RegisterEvent(ev) end
+for _,ev in ipairs({'PLAYER_LOGIN','PLAYER_XP_UPDATE','PLAYER_LEVEL_UP','CHAT_MSG_LOOT','CHAT_MSG_MONEY','GET_ITEM_INFO_RECEIVED','UNIT_AURA','PLAYER_REGEN_DISABLED','PLAYER_REGEN_ENABLED','PLAYER_ENTERING_WORLD','UNIT_SPELLCAST_SUCCEEDED','PLAYER_LOGOUT','ZONE_CHANGED_NEW_AREA','MAIL_SHOW','MAIL_CLOSED'}) do addon:RegisterEvent(ev) end
 addon:SetScript('OnEvent',function(_,ev,...)
   if ev=='PLAYER_LOGIN' then
     initHistory();liveKills={};reset();
@@ -1774,6 +1798,8 @@ addon:SetScript('OnEvent',function(_,ev,...)
     if H.uiVisible==false then setUIVisible(false) end
     -- Old detached efficiency position is intentionally ignored.
     print('|cffd6aa55Grind Only:|r loot tracking enabled; mailbox loot excluded without stale mailbox lockout. /wgf stats for history.')
+  elseif ev=='PLAYER_REGEN_DISABLED' then playerInCombat=true
+  elseif ev=='PLAYER_REGEN_ENABLED' then playerInCombat=false;checkBuffs()
   elseif ev=='PLAYER_XP_UPDATE' or ev=='PLAYER_LEVEL_UP' then sampleXP()
   elseif ev=='MAIL_SHOW' then mailboxOpen=true
   elseif ev=='MAIL_CLOSED' then mailboxOpen=false
@@ -1790,13 +1816,13 @@ addon:SetScript('OnEvent',function(_,ev,...)
     end
   elseif ev=='CHAT_MSG_LOOT' then
     local msg=...
-    if not isMailboxVisible() and type(msg)=='string' and (not issecretvalue or not issecretvalue(msg)) then
+    if not isMailboxVisible() and type(msg)=='string' and (not issecretvalue or not issecretvalue(msg)) and GrindOnlyLoot.isSelfItemLoot(msg) then
       -- Loot events are independent of mob observation; source attribution remains best-effort.
       local link=msg:match('(|c%x+|Hitem:.-|h%[.-%]|h|r)') or msg:match('(|Hitem:.-|h%[.-%]|h)')
       if link then addItem(link,tonumber(msg:match('[xX](%d+)%s*[%.!]?$')) or 1) end
     end
   elseif ev=='CHAT_MSG_MONEY' then
-    local msg=...;if not isMailboxVisible() and type(msg)=='string' and (not issecretvalue or not issecretvalue(msg)) then local amount=parseMoney(msg);if amount>0 then S.money=S.money+amount;recordCoin(amount) end end
+    local msg=...;if not isMailboxVisible() and type(msg)=='string' and (not issecretvalue or not issecretvalue(msg)) and GrindOnlyLoot.isSelfMoneyLoot(msg) then local amount=parseMoney(msg);if amount>0 then S.money=S.money+amount;recordCoin(amount) end end
   elseif ev=='GET_ITEM_INFO_RECEIVED' then flushItem(...)
   elseif ev=='UNIT_AURA' then if ...=='player' then checkBuffs() end
   else checkBuffs() end
@@ -1811,7 +1837,7 @@ local minimapButton=CreateFrame('Button','GrindOnlyMinimapButton',Minimap)
 minimapButton:SetSize(32,32)
 minimapButton:SetFrameStrata('MEDIUM')
 minimapButton:SetFrameLevel((Minimap:GetFrameLevel() or 1)+8)
-minimapButton:RegisterForClicks('LeftButtonUp','RightButtonUp')
+minimapButton:RegisterForClicks('LeftButtonUp','RightButtonUp','MiddleButtonUp')
 minimapButton:RegisterForDrag('LeftButton')
 minimapButton:SetMovable(true)
 local iconTexture=minimapButton:CreateTexture(nil,'ARTWORK')
@@ -1846,7 +1872,13 @@ setUIVisible=function(visible)
   saveVisibility()
 end
 minimapButton:SetScript('OnClick',function(_,button)
-  if button=='RightButton' then
+  if button=='MiddleButton' then
+    if type(GrindOnlyToggleMobMapPins)=='function' then
+      GrindOnlyToggleMobMapPins()
+    else
+      print('Grind Only: Mob Atlas map-pin toggle is unavailable.')
+    end
+  elseif button=='RightButton' then
     if stats:IsShown() then stats:Hide() else refreshStats();stats:Show() end
   else
     setUIVisible(not panel:IsShown())
@@ -1869,6 +1901,7 @@ minimapButton:SetScript('OnEnter',function(self)
   GameTooltip:AddLine('Grind Only',1,.78,.32)
   GameTooltip:AddLine('Left-click: Toggle dashboard',1,1,1)
   GameTooltip:AddLine('Right-click: Toggle statistics',1,1,1)
+  GameTooltip:AddLine('Middle-click: Toggle Mob Atlas map pins',1,1,1)
   GameTooltip:AddLine('Drag: Move minimap button',.65,.7,.75)
   GameTooltip:Show()
 end)
@@ -1906,6 +1939,9 @@ local function sampleTarget()
   if type(guid)~='string' or guid=='' or type(name)~='string' or name=='' then return end
   local dead=UnitIsDead and UnitIsDead('target')
   if isRestricted(dead) then return end
+  if not dead and playerInCombat and UnitIsPlayer and UnitCanAttack then
+    S.grindActivityUntil=GetTime()+GRIND_GRACE_SECONDS
+  end
   local entry=targetSeen[guid]
   if not dead then
     if not entry then
@@ -1971,7 +2007,7 @@ SlashCmdList.WARRIORGRINDFOREVER=function(msg)
   elseif msg=='buffs' then selectedTab='Buffs';refreshStats();stats:Show()
   elseif msg=='spots' then selectedTab='Spots';refreshStats();stats:Show()
   elseif msg=='eff' or msg=='efficiency' then selectedTab='Efficiency';refreshStats();stats:Show()
-  elseif msg=='reset' then liveKills={};reset();lastMetricBucket=nil;if current then current.ended=nowEpoch() end;current={started=nowEpoch(),zone=(GetRealZoneText and GetRealZoneText()) or 'Unknown',kills=0,coin=0,vendor=0,items=0};current.duration=0;current.xp=0;current.level=UnitLevel and UnitLevel('player') or 0;current.levelStart=current.level;current.schema=4;xpLast=nil;levelLast=nil;sampleXP();current.timedKills=0;current.fightSeconds=0;current.gapSeconds=0;current.gapSamples=0;current.efficiencySamples={};lastObservedKill=nil;targetSeen={};recentDeaths={};if H then H.sessions[#H.sessions+1]=current end;print('Grind Only: session reset')
+  elseif msg=='reset' then liveKills={};reset();lastMetricBucket=nil;if current then current.ended=nowEpoch() end;current={started=nowEpoch(),zone=(GetRealZoneText and GetRealZoneText()) or 'Unknown',kills=0,coin=0,vendor=0,items=0};current.duration=0;current.xp=0;current.grindSeconds=0;current.grindXP=0;current.grindGold=0;current.level=UnitLevel and UnitLevel('player') or 0;current.levelStart=current.level;current.schema=4;xpLast=nil;levelLast=nil;sampleXP();current.timedKills=0;current.fightSeconds=0;current.gapSeconds=0;current.gapSamples=0;current.efficiencySamples={};lastObservedKill=nil;targetSeen={};recentDeaths={};if H then H.sessions[#H.sessions+1]=current end;print('Grind Only: session reset')
   elseif msg=='stats' then refreshStats();stats:Show()
   elseif msg:match('^mob%s+%d+') then local index=tonumber(msg:match('%d+'));local entry=sortedMobs()[index];if entry then selectedMob=entry.key;selectedTab='Detail';refreshStats();stats:Show() else print('Grind Only: mob number not found') end
   elseif msg=='show' then setUIVisible(true)
