@@ -12,6 +12,8 @@ Use the already-created virtual environment from PowerShell in this directory:
 
 Or run `start-bot.cmd`. The launcher uses the existing virtual environment, keeps the process in the bot directory, and does not register a Windows startup task. Do not create a new environment or install global dependencies for routine operation.
 
+The command stays in the foreground while the bot runs; that is expected. Startup logs report state initialization, slash-command synchronization, and `Discord client is ready.` Use `/health` in the configured feedback channel to confirm the bot responds. If startup stops at a particular stage or reports an error, inspect the latest sanitized messages in `logs/bot.log`. Press Ctrl+C to stop it cleanly.
+
 The local `.env` must define `DISCORD_TOKEN`, `GITHUB_TOKEN`, `DISCORD_GUILD_ID`, and `DISCORD_FEEDBACK_CHANNEL_ID`. Use a fine-grained GitHub token restricted to `smobcraft/GrindOnly`, with only the permissions needed by the enabled commands. Never commit `.env` or share credential values. The bot needs the Discord `bot` and `applications.commands` scopes; privileged intents are not required. Commands are guild-scoped and restricted to the configured feedback channel.
 
 ## Feedback and privacy

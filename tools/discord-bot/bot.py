@@ -16,6 +16,7 @@ from notifications import NotificationDeliveryError, NotificationPoller
 from instance_lock import AlreadyRunningError, InstanceLock
 from logging_setup import configure_logging
 
+LOGGER = logging.getLogger(__name__)
 load_dotenv(Path(__file__).with_name('.env'))
 CONFIG = load_config()
 GUILD = CONFIG.guild_id
@@ -29,10 +30,17 @@ STATE = BotState(CONFIG.database_path)
 
 class Client(discord.Client):
     async def setup_hook(self):
+        LOGGER.info('Initializing local bot state.')
         STATE.initialize()
+        LOGGER.info('Synchronizing guild slash commands.')
         await tree.sync(guild=guild)
+        LOGGER.info('Guild slash commands synchronized.')
         notification_poll.change_interval(seconds=CONFIG.poll_interval_seconds)
         notification_poll.start()
+        LOGGER.info('Notification polling started.')
+
+    async def on_ready(self):
+        LOGGER.info('Discord client is ready.')
 
     async def close(self):
         poll_task = notification_poll.get_task()
@@ -511,6 +519,7 @@ def main():
         )
         raise SystemExit(1)
     try:
+        LOGGER.info('Starting Discord client; process remains active until stopped.')
         client.run(CONFIG.discord_token, log_handler=None)
     finally:
         lock.release()

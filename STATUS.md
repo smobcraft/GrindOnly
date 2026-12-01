@@ -18,7 +18,7 @@ Phase 03B.4: release announcements and issue status notifications implemented. P
 
 Phase 03B.5: the consent-based context menu accepts a user's own message from the configured feedback channel and opens an editable public issue preview. Supported PNG, JPEG, GIF, and WebP attachments are included as Discord-hosted image links; other file types are excluded. These links may expire and are not copied to durable storage. The issue is public and the modal requires confirmation before submission. The current mocked suite covers authorization, preview, image-link validation, and issue submission; no live Discord/GitHub operation was performed.
 
-Phase 03B.6: operational reliability is implemented: one-process locking, daily rotating redacted logs, a restricted ephemeral `/health` command, bounded exponential polling backoff, graceful poll-task cancellation, and a Windows launcher using the existing virtual environment. No Windows startup task was registered.
+Phase 03B.6: operational reliability is implemented: one-process locking, daily rotating redacted logs, startup/command-sync/ready progress logs, a restricted ephemeral `/health` command, bounded exponential polling backoff, graceful poll-task cancellation, and a Windows launcher using the existing virtual environment. No Windows startup task was registered.
 
 Phase 03B.7: the mocked end-to-end lifecycle suite passed as part of 65 total automated tests. Phase 03B implementation is complete; live verification of new bot commands and image submission remains outstanding. Phase 04 autonomous issue-to-PR work is explicitly deferred by the maintainer and is not required for Phase 03 completion. Exact commands/results and environment gaps are in `docs/VALIDATION.md`.
 

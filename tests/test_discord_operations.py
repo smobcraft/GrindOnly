@@ -73,6 +73,34 @@ class TestLogRedaction(unittest.TestCase):
                         root_logger.removeHandler(handler)
 
 
+class TestBotStartupLogging(unittest.IsolatedAsyncioTestCase):
+    async def test_setup_and_ready_stages_are_logged(self):
+        client = bot.Client(intents=discord.Intents.none())
+        with patch.object(bot.STATE, "initialize") as initialize:
+            with patch.object(bot.tree, "sync", new_callable=AsyncMock) as sync:
+                with patch.object(bot.notification_poll, "change_interval") as interval:
+                    with patch.object(bot.notification_poll, "start") as start:
+                        with self.assertLogs("bot", level="INFO") as captured:
+                            await client.setup_hook()
+                            await client.on_ready()
+
+        initialize.assert_called_once_with()
+        sync.assert_awaited_once_with(guild=bot.guild)
+        interval.assert_called_once_with(seconds=bot.CONFIG.poll_interval_seconds)
+        start.assert_called_once_with()
+        messages = [record.getMessage() for record in captured.records]
+        self.assertEqual(
+            messages,
+            [
+                "Initializing local bot state.",
+                "Synchronizing guild slash commands.",
+                "Guild slash commands synchronized.",
+                "Notification polling started.",
+                "Discord client is ready.",
+            ],
+        )
+
+
 class TestPollBackoff(unittest.IsolatedAsyncioTestCase):
     def test_backoff_is_exponential_and_capped(self):
         poller = bot.NOTIFICATION_POLLER
