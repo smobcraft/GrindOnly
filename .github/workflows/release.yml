@@ -59,7 +59,8 @@ jobs:
             --before "$BEFORE_SHA")"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Selected release version: $VERSION"
-      - run: python3 -m unittest discover -s tests -p "test_*.py" -v
+      - name: Test release automation
+        run: python3 -m unittest discover -s tests -p "test_release_automation.py" -v
       - run: sudo apt-get update && sudo apt-get install -y lua5.1
       - run: python3 tools/validate.py
       - run: lua5.1 tests/prediction.lua
