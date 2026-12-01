@@ -2,7 +2,7 @@
 
 A local grinding analytics addon for **World of Warcraft: Forever**. Track earnings, experience, buffs and farming history, and explore potential farming targets using ForeverDB.
 
-**Version:** v1.4.0 (authorized release version; publication is pending). Target client interface: 16001. English loot and buff messages are assumed.
+**Current addon version:** v1.4.0 (the release has not yet been published). Target client interface: 16001. English loot and buff messages are assumed.
 
 [Installation](#installation) · [Features](#features-and-how-to-use-them) · [Screenshots](#screenshots) · [Commands](#commands) · [Feedback](#feedback-and-development)
 
@@ -26,6 +26,7 @@ Track your gold and XP in real time, compare farming locations, discover mob dro
 
 For upgrades, close the game and replace only the addon folder. Keep `WTF/Account/<account>/SavedVariables/GrindOnly.lua` and its backup. Never copy personal SavedVariables into this repository.
 
+test
 ## Features and how to use them
 
 | Feature | How to use |
