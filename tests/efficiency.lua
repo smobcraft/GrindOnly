@@ -30,7 +30,8 @@ local third={levelStart=40,duration=600,xp=3000,coin=300,vendor=0,grindSeconds=3
 local current={levelStart=40,duration=900,xp=9000,grindSeconds=800,grindXP=9000,grindGold=900}
 local sessions={legacy,first,second,third,current}
 local playtimeBaseline,count=E.historicalBaseline(sessions,current,'xp',40,false)
-assert(playtimeBaseline==12000 and count==4)
+-- Four equal-weight observations select the lower middle weighted median.
+assert(playtimeBaseline==6000 and count==4)
 local grindBaseline,grindCount=E.historicalBaseline(sessions,current,'xp',40,true)
 assert(grindBaseline==14400 and grindCount==3)
 local insufficient,available=E.historicalBaseline({legacy,first,second},nil,'xp',40,true)
