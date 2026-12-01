@@ -10,11 +10,11 @@ import aiohttp
 
 
 BOT_DIR = Path(__file__).resolve().parents[1] / "tools" / "discord-bot"
-sys.path.insert(0, str(BOT_DIR))
 
-import bot  # noqa: E402
+from discord_bot_test_support import bot
 from notifications import NotificationDeliveryError
 from notifications import NotificationPoller
+from notifications import _release_message
 from state import BotState
 
 
@@ -30,7 +30,7 @@ def issue(number=12, state="open", labels=None, title="Example issue", updated_a
     }
 
 
-def release(release_id=7, tag="v1.4.0", prerelease=False):
+def release(release_id=7, tag="v1.4.0", prerelease=False, body=""):
     return {
         "id": release_id,
         "tag_name": tag,
@@ -38,7 +38,61 @@ def release(release_id=7, tag="v1.4.0", prerelease=False):
         "published_at": "2026-11-25T12:00:00Z",
         "draft": False,
         "prerelease": prerelease,
+        "body": body,
     }
+
+
+class TestReleaseMessage(unittest.TestCase):
+    def test_includes_generated_feature_and_bugfix_categories(self):
+        message = _release_message(
+            "smobcraft/GrindOnly",
+            release(
+                body=(
+                    "## Feature updates\n\n"
+                    "* Add Mob Atlas pin toggle (#12)\n\n"
+                    "## Bug fixes\n\n"
+                    "* Correct party loot filtering (#13)\n\n"
+                    "## New Contributors\n\n"
+                    "* @new-contributor made their first contribution\n"
+                )
+            ),
+        )
+
+        self.assertIn("Feature updates", message)
+        self.assertIn("Add Mob Atlas pin toggle", message)
+        self.assertIn("Bug fixes", message)
+        self.assertIn("Correct party loot filtering", message)
+        self.assertNotIn("New Contributors", message)
+        self.assertNotIn("@new-contributor", message)
+        self.assertIn("github.com/smobcraft/GrindOnly/releases/tag/v1.4.0", message)
+
+    def test_release_announcement_respects_discord_message_limit(self):
+        long_body = "## Feature updates\n\n" + "\n".join(
+            f"* Feature update number {index} " + ("details " * 40)
+            for index in range(30)
+        )
+        message = _release_message(
+            "smobcraft/GrindOnly",
+            release(body=long_body),
+        )
+
+        self.assertLessEqual(len(message), 2000)
+        self.assertTrue(message.endswith("/releases/tag/v1.4.0"))
+
+    def test_feature_volume_does_not_hide_bugfix_category(self):
+        long_features = "\n".join(f"* Feature {index}" for index in range(12))
+        message = _release_message(
+            "smobcraft/GrindOnly",
+            release(
+                body=(
+                    f"## Feature updates\n{long_features}\n"
+                    "## Bug fixes\n* Correct critical session data"
+                )
+            ),
+        )
+
+        self.assertIn("Correct critical session data", message)
+        self.assertIn("More updates; see the full release notes.", message)
 
 
 class TestNotificationPoller(unittest.IsolatedAsyncioTestCase):

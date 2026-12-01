@@ -11,9 +11,8 @@ import aiohttp
 import discord
 
 BOT_DIR = Path(__file__).resolve().parents[1] / "tools" / "discord-bot"
-sys.path.insert(0, str(BOT_DIR))
 
-import bot  # noqa: E402
+from discord_bot_test_support import bot
 from instance_lock import AlreadyRunningError, InstanceLock
 from logging_setup import SecretRedactingFormatter
 
@@ -72,6 +71,34 @@ class TestLogRedaction(unittest.TestCase):
                 for handler in list(root_logger.handlers):
                     if handler not in original_handlers:
                         root_logger.removeHandler(handler)
+
+
+class TestBotStartupLogging(unittest.IsolatedAsyncioTestCase):
+    async def test_setup_and_ready_stages_are_logged(self):
+        client = bot.Client(intents=discord.Intents.none())
+        with patch.object(bot.STATE, "initialize") as initialize:
+            with patch.object(bot.tree, "sync", new_callable=AsyncMock) as sync:
+                with patch.object(bot.notification_poll, "change_interval") as interval:
+                    with patch.object(bot.notification_poll, "start") as start:
+                        with self.assertLogs("bot", level="INFO") as captured:
+                            await client.setup_hook()
+                            await client.on_ready()
+
+        initialize.assert_called_once_with()
+        sync.assert_awaited_once_with(guild=bot.guild)
+        interval.assert_called_once_with(seconds=bot.CONFIG.poll_interval_seconds)
+        start.assert_called_once_with()
+        messages = [record.getMessage() for record in captured.records]
+        self.assertEqual(
+            messages,
+            [
+                "Initializing local bot state.",
+                "Synchronizing guild slash commands.",
+                "Guild slash commands synchronized.",
+                "Notification polling started.",
+                "Discord client is ready.",
+            ],
+        )
 
 
 class TestPollBackoff(unittest.IsolatedAsyncioTestCase):

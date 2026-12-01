@@ -139,6 +139,7 @@ do
     return GrindOnlyDB.mobAtlasSettings
   end
   local tooltipEnabled=tooltipSettings().notableTooltipEnabled~=false
+  local mapPinsEnabled=GrindOnlyMobAtlasSettings.isMapPinsEnabled(tooltipSettings())
   -- Native structured tooltip augmentation: Blizzard owns layout and visibility.
   local function readable(v)
     if type(issecretvalue)=='function' then
@@ -477,20 +478,26 @@ do
     if rendered==0 then diagnostic('No mob spawns for map '..tostring(mid)..' with current level filters.')
     else lastDiagnostic='' end
   end
-  local function refreshMap()
+  local function updateMapVisibility()
     if not WorldMapFrame or not WorldMapFrame:IsShown() then
       if mapWasVisible then
         mapWasVisible=false
         filterText='' -- Never carry a selected-mob map filter into the next map opening.
         mapID=nil
       end
-      clearPins()
-      return
+      return false
     end
     if not mapWasVisible then
       mapWasVisible=true
       filterText='' -- Always show every mob on a newly opened map.
       mapID=nil
+    end
+    return true
+  end
+  local function refreshMap()
+    if not updateMapVisibility() then
+      clearPins()
+      return
     end
     if getMap()~=mapID then mapID=getMap();showMapPins() end
   end
@@ -551,21 +558,36 @@ do
       print('Grind Only Atlas: map level filter '..a..'-'..b)
     else f:Show();search:SetText(msg);searchMobs(msg) end
   end
-  -- World map checkbox; default ON, toggle without changing Grind Only's history.
+  -- The pin preference shares Mob Atlas settings but remains independent of history.
   local toggle
+  local setMapPinsEnabled
   local function createToggle()
     if toggle or not WorldMapFrame then return end
     toggle=CreateFrame('CheckButton','GrindOnlyAtlasMapToggle',WorldMapFrame,'UICheckButtonTemplate')
-    toggle:SetSize(24,24);toggle:SetFrameStrata('DIALOG');toggle:SetFrameLevel(WorldMapFrame:GetFrameLevel()+50);toggle:SetPoint('TOPLEFT',WorldMapFrame,'TOPLEFT',40,-32);toggle:SetChecked(true)
+    toggle:SetSize(24,24);toggle:SetFrameStrata('DIALOG');toggle:SetFrameLevel(WorldMapFrame:GetFrameLevel()+50);toggle:SetPoint('TOPLEFT',WorldMapFrame,'TOPLEFT',40,-32);toggle:SetChecked(mapPinsEnabled)
     local label=toggle:CreateFontString(nil,'OVERLAY','GameFontNormalSmall');label:SetPoint('LEFT',toggle,'RIGHT',2,0);label:SetText('Grind Only mobs')
     toggle:SetScript('OnClick',function(self)
-      if self:GetChecked() then mapID=nil;refreshMap() else clearPins() end
+      setMapPinsEnabled(self:GetChecked(),true)
     end)
   end
   local oldRefresh=refreshMap
   refreshMap=function()
     createToggle()
-    if toggle and not toggle:GetChecked() then clearPins();return end
+    if not mapPinsEnabled then
+      updateMapVisibility()
+      if #pins>0 then clearPins() end
+      return
+    end
     oldRefresh()
+  end
+  setMapPinsEnabled=function(enabled,announce)
+    mapPinsEnabled=GrindOnlyMobAtlasSettings.setMapPinsEnabled(tooltipSettings(),enabled)
+    if toggle then toggle:SetChecked(mapPinsEnabled) end
+    if mapPinsEnabled then mapID=nil;refreshMap() else clearPins() end
+    if announce then atlasMessage('Map pins '..(mapPinsEnabled and 'ON' or 'OFF')) end
+    return mapPinsEnabled
+  end
+  GrindOnlyToggleMobMapPins=function()
+    return setMapPinsEnabled(not mapPinsEnabled,true)
   end
 end

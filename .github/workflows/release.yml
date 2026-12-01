@@ -86,6 +86,9 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y lua5.1
       - run: python3 tools/validate.py
       - run: lua5.1 tests/prediction.lua
+      - run: lua5.1 tests/efficiency.lua
+      - run: lua5.1 tests/loot.lua
+      - run: lua5.1 tests/map_pins.lua
       - run: python3 tools/package.py --version "$VERSION"
         env:
           VERSION: ${{ steps.release_version.outputs.version }}
