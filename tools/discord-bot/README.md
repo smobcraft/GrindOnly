@@ -1,6 +1,6 @@
 # Discord feedback bot
 
-The bot is a maintainer-operated tool for collecting public GitHub issues. It does not run code or create pull requests from issues. A separate GitHub Action creates or updates PRs when a branch is pushed to this repository; autonomous issue-to-PR work remains deferred.
+The bot is a maintainer-operated tool for collecting public GitHub issues. It does not run code or create pull requests from issues. Feature and maintenance PRs are opened manually; the push-triggered PR-creation workflow has been removed. The release workflow may create a version-metadata PR after publishing a release. Autonomous issue-to-PR work remains deferred.
 
 ## Run the bot
 

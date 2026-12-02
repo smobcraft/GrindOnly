@@ -2,11 +2,11 @@
 
 A local grinding analytics addon for **World of Warcraft: Forever**. Track earnings, experience, buffs and farming history, and explore potential farming targets using ForeverDB.
 
-**Baseline:** v1.3.19 (Phase 00 development snapshot; no stable addon release has been published). Target client interface: 16001. English loot and buff messages are assumed.
+**Current addon version:** v1.4.0 (the release has not yet been published). Target client interface: 16001. English loot and buff messages are assumed.
 
 [Installation](#installation) · [Features](#features-and-how-to-use-them) · [Screenshots](#screenshots) · [Commands](#commands) · [Feedback](#feedback-and-development)
 
-![Version](https://img.shields.io/badge/version-1.3.19-blue) ![Client](https://img.shields.io/badge/client-WoW%20Forever-gold) ![Status](https://img.shields.io/badge/status-development-orange)
+![Version](https://img.shields.io/badge/version-1.4.0-blue) ![Client](https://img.shields.io/badge/client-WoW%20Forever-gold) ![Status](https://img.shields.io/badge/status-development-orange)
 
 ## Grind smarter
 
@@ -26,6 +26,7 @@ Track your gold and XP in real time, compare farming locations, discover mob dro
 
 For upgrades, close the game and replace only the addon folder. Keep `WTF/Account/<account>/SavedVariables/GrindOnly.lua` and its backup. Never copy personal SavedVariables into this repository.
 
+test
 ## Features and how to use them
 
 | Feature | How to use |
@@ -76,7 +77,7 @@ Explorer and predictive tooltip screenshots will be added when current captures 
 
 `/wgf` and `/grindonly` are aliases. No argument toggles the dashboard. Subcommands: `show`, `hide`, `stats`, `buffs`, `spots`, `eff` (or `efficiency`), `mob <row number>`, `reset` (starts a new session, not a history wipe), `debug` (cast diagnostics).
 
-The separate Discord feedback bot accepts reports through commands and an own-message context menu with an editable preview. Supported image attachments are linked from Discord and may expire. `/approve <issue number>` records a content-revision approval and adds an `ai-ready` label; it does not authorize automated code execution. A separate GitHub Action opens or updates a PR when a branch is pushed to this repository; it uses the latest commit subject as the PR title and summarizes commit messages and changed files, not prompts sent in this chat. Start the latest commit subject with `feat:` or `fix:` to categorize its release note; other subjects go under “Other changes.” This is not issue-to-PR code generation. See [bot setup and security details](tools/discord-bot/README.md).
+The separate Discord feedback bot accepts reports through commands and an own-message context menu with an editable preview. Supported image attachments are linked from Discord and may expire. `/approve <issue number>` records a content-revision approval and adds an `ai-ready` label; it does not authorize automated code execution. Open feature and maintenance PRs manually from your branch; the push-triggered PR-creation workflow has been removed. The release workflow can still open a version-metadata PR after a successful release. Release notes use GitHub's generated notes; maintainers can apply the `release-feature` or `release-bugfix` label to categorize a PR. This is not issue-to-PR code generation. See [bot setup and security details](tools/discord-bot/README.md).
 
 `/goatlas` opens the atlas; `/goatlas <name>` searches; `/goatlas map` opens the map; middle-click the minimap button or use the world-map checkbox to toggle persisted map pins (off by default); `/goatlas level <min> <max>` filters map levels; `/goatlas tooltip on|off|toggle` controls notable loot; `/goatlas prediction on|off|detail|compact` controls forecasts; `/goatlas debug` prints database/map/hook diagnostics.
 

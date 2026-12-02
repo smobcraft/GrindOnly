@@ -5,15 +5,18 @@ on:
       - master
     paths:
       - 'GrindOnly/**'
+      - '!GrindOnly/GrindOnly.toc'
   workflow_dispatch:
     inputs:
-      version:
-        description: 'Version matching TOC (e.g. 1.3.19)'
-        required: true
-        type: string
-      confirm:
-        description: 'I have reviewed licensing, in-game testing and release contents'
-        required: true
+      major:
+        description: 'Publish a major version (resets minor and patch)'
+        required: false
+        default: false
+        type: boolean
+      minor:
+        description: 'Publish a minor version (resets patch)'
+        required: false
+        default: false
         type: boolean
 permissions:
   contents: read
@@ -28,8 +31,7 @@ jobs:
         github.event_name == 'push' ||
         (
           github.event_name == 'workflow_dispatch' &&
-          github.actor == 'smobcraft' &&
-          inputs.confirm
+          github.actor == 'smobcraft'
         )
       )
     runs-on: ubuntu-latest
@@ -44,45 +46,21 @@ jobs:
         id: release_version
         env:
           EVENT_NAME: ${{ github.event_name }}
-          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_MAJOR: ${{ inputs.major }}
+          INPUT_MINOR: ${{ inputs.minor }}
           BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
 
-          read_toc_version() {
-            local -a versions=()
-            mapfile -t versions < <(sed -nE 's/^## Version: ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' "$1")
-            if [[ "${#versions[@]}" -ne 1 ]]; then
-              echo "Expected exactly one numeric version in $1" >&2
-              return 1
-            fi
-            printf '%s' "${versions[0]}"
-          }
-
-          VERSION="$(read_toc_version GrindOnly/GrindOnly.toc)"
-          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            if [[ "$INPUT_VERSION" != "$VERSION" ]]; then
-              echo "Requested version must match GrindOnly.toc ($VERSION)" >&2
-              exit 1
-            fi
-          else
-            if [[ ! "$BEFORE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-              echo "Could not identify the previous master revision; refusing to publish" >&2
-              exit 1
-            fi
-            git show "${BEFORE_SHA}:GrindOnly/GrindOnly.toc" > "$RUNNER_TEMP/previous.toc"
-            PREVIOUS_VERSION="$(read_toc_version "$RUNNER_TEMP/previous.toc")"
-            if [[ "$VERSION" == "$PREVIOUS_VERSION" ]]; then
-              echo "Addon changes require a new GrindOnly.toc version; refusing to publish" >&2
-              exit 1
-            fi
-            if [[ "$(printf '%s\n%s\n' "$PREVIOUS_VERSION" "$VERSION" | sort -V | head -n 1)" != "$PREVIOUS_VERSION" ]]; then
-              echo "GrindOnly.toc version must increase from $PREVIOUS_VERSION to $VERSION" >&2
-              exit 1
-            fi
-          fi
-
+          VERSION="$(python3 tools/release_automation.py version \
+            --event "$EVENT_NAME" \
+            --major "${INPUT_MAJOR:-false}" \
+            --minor "${INPUT_MINOR:-false}" \
+            --before "$BEFORE_SHA")"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Selected release version: $VERSION"
+      - name: Test release automation
+        run: python3 -m unittest discover -s tests -p "test_release_automation.py" -v
       - run: sudo apt-get update && sudo apt-get install -y lua5.1
       - run: python3 tools/validate.py
       - run: lua5.1 tests/prediction.lua
@@ -134,3 +112,92 @@ jobs:
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           gh release create "v$VERSION" dist/GrindOnly.zip --target "$SHA" --title "Grind Only v$VERSION" --generate-notes --latest
+  sync-release-metadata:
+    needs: [build, publish]
+    if: needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Create or update release metadata pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          OWNER="${GH_REPO%%/*}"
+          BRANCH="release/version-sync-v${VERSION}"
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
+            git fetch origin "$BRANCH"
+            git checkout -B "$BRANCH" FETCH_HEAD
+          else
+            git checkout -b "$BRANCH"
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 tools/release_automation.py sync-metadata --version "$VERSION"
+          git add GrindOnly/GrindOnly.toc README.md
+          if ! git diff --cached --quiet; then
+            git commit -m "docs: sync released version v${VERSION}"
+            git push --set-upstream origin "$BRANCH"
+          elif ! git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
+            echo "Release metadata already matches; no pull request is needed."
+            exit 0
+          fi
+
+          git fetch origin master
+          if git diff --quiet "origin/master...HEAD"; then
+            echo "Release metadata is already synchronized with master."
+            exit 0
+          fi
+
+          PULL_REQUEST="$(gh pr list \
+            --repo "$GH_REPO" \
+            --head "${OWNER}:${BRANCH}" \
+            --base master \
+            --state open \
+            --json number \
+            --jq '.[0].number // empty')"
+          if [[ -z "$PULL_REQUEST" ]]; then
+            cat > "$RUNNER_TEMP/release-pr-body.md" <<EOF
+          ## Issue and scope
+
+          Synchronize repository version metadata after stable release v${VERSION}.
+
+          ## Changes
+
+          - Set the addon TOC version to v${VERSION}.
+          - Mark v${VERSION} as released in the README.
+
+          ## Validation performed
+
+          The release workflow completed its automated validation and publication steps. Addon CI is dispatched for this PR branch.
+
+          ## In-game verification / limitations
+
+          No addon behavior changes in this metadata-only PR; in-game verification is unchanged.
+
+          ## Data migration or security impact
+
+          None. This PR changes release metadata only.
+          EOF
+            gh pr create \
+              --repo "$GH_REPO" \
+              --head "$BRANCH" \
+              --base master \
+              --title "docs: sync released version v${VERSION}" \
+              --body-file "$RUNNER_TEMP/release-pr-body.md"
+          else
+            echo "Release metadata pull request #${PULL_REQUEST} is already open."
+          fi
+
+          gh workflow run validate.yml --ref "$BRANCH"
