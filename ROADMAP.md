@@ -26,7 +26,7 @@ Implementation is split into maintainer-approved slices:
 | 03B.3 | Maintainer authorization and approval integrity | Exact-ID authorization and content-revision approval records are tested fail closed |
 | 03B.4 | Release announcements and issue status notifications | Baseline, polling, pagination, rate-limit and delivery behavior is tested |
 | 03B.5 | Message context menu and image links | Consent preview links supported Discord-hosted images; link expiry and public visibility are disclosed |
-| 03B.6 | Operational reliability and Windows startup | Redacted logs, bounded backoff, graceful shutdown, and single-instance behavior are tested; startup registration remains manual |
+| 03B.6 | Operational reliability and Windows startup | Redacted logs, bounded backoff, graceful shutdown, single-instance behavior, and documented least-privilege startup registration are covered |
 | 03B.7 | End-to-end validation and phase completion | Mocked end-to-end suite passes; live checks and any remaining blockers are documented |
 
 Automated tests are required in every implementation slice. Phase 04 autonomous coding and PR creation are explicitly deferred and are not an exit criterion for Phase 03. The `ai-ready` label remains metadata only; any later worker must independently verify approval provenance and content integrity.
