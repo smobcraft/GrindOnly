@@ -1,15 +1,31 @@
 local function newFrame()
-  return setmetatable({}, {__index=function(_,key)
+  local frame={scripts={}}
+  function frame:SetScript(name,script) self.scripts[name]=script end
+  function frame:SetSize(width,height) self.width,self.height=width,height end
+  function frame:SetPoint(...) self.point={...} end
+  function frame:SetFrameLevel(level) self.frameLevel=level end
+  function frame:SetFrameStrata(strata) self.frameStrata=strata end
+  return setmetatable(frame, {__index=function(self,key)
     if key=='CreateTexture' or key=='CreateFontString' then return function() return newFrame() end end
+    if key=='GetWidth' then return function() return self.width or 700 end end
+    if key=='GetHeight' then return function() return self.height or 600 end end
+    if key=='GetFrameLevel' then return function() return self.frameLevel or 1 end end
     return function() end
   end})
 end
 local mapShown=false
 local selectedMapID=nil
+local canvasWidth,canvasHeight=0,0
 local spotMarkerCount=0
-CreateFrame=function(_,_,parent)
-  if parent==WorldMapDetailFrame then spotMarkerCount=spotMarkerCount+1 end
-  return newFrame()
+local markerFrames,watchers={},{}
+CreateFrame=function(kind,_,parent)
+  local frame=newFrame()
+  if kind=='Frame' then watchers[#watchers+1]=frame end
+  if kind=='Button' and parent==WorldMapDetailFrame then
+    spotMarkerCount=spotMarkerCount+1
+    markerFrames[#markerFrames+1]=frame
+  end
+  return frame
 end
 UIParent=newFrame()
 wipe=function(value) for key in pairs(value) do value[key]=nil end end
@@ -24,10 +40,11 @@ WorldMapFrame.Show=function() mapShown=true end
 WorldMapFrame.IsShown=function() return mapShown end
 WorldMapFrame.GetMapID=function() return selectedMapID end
 WorldMapFrame.SetMapID=function(_,id) selectedMapID=id end
-WorldMapFrame.GetFrameLevel=function() return 1 end
+WorldMapFrame.GetFrameLevel=function() return 10 end
+WorldMapFrame.GetFrameStrata=function() return 'MEDIUM' end
 WorldMapDetailFrame=newFrame()
-WorldMapDetailFrame.GetWidth=function() return 1000 end
-WorldMapDetailFrame.GetHeight=function() return 1000 end
+WorldMapDetailFrame.GetWidth=function() return canvasWidth end
+WorldMapDetailFrame.GetHeight=function() return canvasHeight end
 WorldMapDetailFrame.GetFrameLevel=function() return 1 end
 GrindOnlyDB={sessions={{level=40,duration=600,kills=20}},mobs={}}
 ForeverDB={
@@ -61,11 +78,29 @@ assert(results[1].missing==1)
 assert(results[2].name=='Wolf' and results[2].forecast.gpk==170)
 local opened,count=GrindOnlyShowMobMapSpot(1,100)
 assert(opened and count==2 and mapShown and selectedMapID==1)
+assert(spotMarkerCount==0,'markers should wait for the world map canvas to finish layout')
+canvasWidth,canvasHeight=1000,1000
+for _,watcher in ipairs(watchers) do
+  if watcher.scripts.OnUpdate then watcher.scripts.OnUpdate(watcher,0.75) end
+end
 assert(spotMarkerCount==2,'the selected NPC spawns must be highlighted on the map')
+assert(markerFrames[1].width==30 and markerFrames[1].height==30,
+  'selected spot markers should be large enough to stand out')
+assert(markerFrames[1].frameStrata=='MEDIUM' and markerFrames[1].frameLevel>10,
+  'selected spot markers should render above map overlays')
+assert(markerFrames[1].point[4]==100 and markerFrames[1].point[5]==-200,
+  'selected spot markers should use the loaded map canvas dimensions')
+canvasWidth=1200
+for _,watcher in ipairs(watchers) do
+  if watcher.scripts.OnUpdate then watcher.scripts.OnUpdate(watcher,0.75) end
+end
+assert(spotMarkerCount==4,'markers should be repositioned when the map canvas resizes')
+assert(markerFrames[3].point[4]==120,
+  're-rendered markers should follow the resized map canvas')
 assert(not GrindOnlyMobAtlasSettings.isMapPinsEnabled(GrindOnlyDB.mobAtlasSettings),
   'showing one selected spot must not enable persistent map pins')
 local missing,message=GrindOnlyShowMobMapSpot(999,100)
 assert(not missing and message=='No mapped spawn points are available for this spot.')
 local absent,message=GrindOnlyMobAtlasSpotSuggestions(0,0)
 assert(absent==nil and message=='Player level is unavailable.')
-print('Spot adapter: 10 assertions passed')
+print('Spot adapter: selected spot marker rendering passed')
