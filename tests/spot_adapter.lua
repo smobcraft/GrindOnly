@@ -1,12 +1,21 @@
 local function newFrame()
-  local frame={scripts={}}
+  local frame={scripts={},fontStrings={}}
   function frame:SetScript(name,script) self.scripts[name]=script end
   function frame:SetSize(width,height) self.width,self.height=width,height end
   function frame:SetPoint(...) self.point={...} end
   function frame:SetFrameLevel(level) self.frameLevel=level end
   function frame:SetFrameStrata(strata) self.frameStrata=strata end
+  function frame:SetText(text) self.text=text end
+  function frame:SetFont(...) self.font={...} end
+  function frame:SetTextColor(...) self.textColor={...} end
+  function frame:CreateFontString()
+    local fontString=newFrame()
+    self.fontStrings=self.fontStrings or {}
+    self.fontStrings[#self.fontStrings+1]=fontString
+    return fontString
+  end
   return setmetatable(frame, {__index=function(self,key)
-    if key=='CreateTexture' or key=='CreateFontString' then return function() return newFrame() end end
+    if key=='CreateTexture' then return function() return newFrame() end end
     if key=='GetWidth' then return function() return self.width or 700 end end
     if key=='GetHeight' then return function() return self.height or 600 end end
     if key=='GetFrameLevel' then return function() return self.frameLevel or 1 end end
@@ -20,6 +29,7 @@ local spotMarkerCount=0
 local markerFrames,watchers={},{}
 CreateFrame=function(kind,_,parent)
   local frame=newFrame()
+  frame.parent=parent
   if kind=='Frame' then watchers[#watchers+1]=frame end
   if kind=='Button' and parent==WorldMapDetailFrame then
     spotMarkerCount=spotMarkerCount+1
@@ -46,6 +56,11 @@ WorldMapDetailFrame=newFrame()
 WorldMapDetailFrame.GetWidth=function() return canvasWidth end
 WorldMapDetailFrame.GetHeight=function() return canvasHeight end
 WorldMapDetailFrame.GetFrameLevel=function() return 1 end
+WorldMapFrame.GetCanvas=function() return WorldMapDetailFrame end
+WorldMapFrame.SetPinPosition=function(_,marker,x,y)
+  marker.pinPosition={x,y}
+  marker:SetPoint('CENTER',WorldMapDetailFrame,'TOPLEFT',canvasWidth*x,-canvasHeight*y)
+end
 GrindOnlyDB={sessions={{level=40,duration=600,kills=20}},mobs={}}
 ForeverDB={
   npc={
@@ -84,13 +99,17 @@ for _,watcher in ipairs(watchers) do
   if watcher.scripts.OnUpdate then watcher.scripts.OnUpdate(watcher,0.75) end
 end
 assert(spotMarkerCount==2,'the selected NPC spawns must be highlighted on the map')
-assert(markerFrames[1].width==30 and markerFrames[1].height==30,
-  'selected spot markers should be large enough to stand out')
-assert(markerFrames[1].frameStrata=='MEDIUM' and markerFrames[1].frameLevel>10,
-  'selected spot markers should render above map overlays')
-assert(markerFrames[1].point[4]==100 and markerFrames[1].point[5]==-200,
-  'selected spot markers should use the loaded map canvas dimensions')
+assert(markerFrames[1].width==44 and markerFrames[1].height==44,
+  'selected spot X markers should be large enough to stand out')
+assert(markerFrames[1].parent==WorldMapDetailFrame and
+    markerFrames[1].frameStrata=='DIALOG' and markerFrames[1].frameLevel>=10001,
+  'selected spot markers should render above map addon pins')
+assert(markerFrames[1].fontStrings[2].text=='X',
+  'selected spot markers should use a recognizable X symbol')
+assert(markerFrames[1].pinPosition[1]==0.1 and markerFrames[1].pinPosition[2]==0.2,
+  'selected spot markers should use the world map pin-position API')
 canvasWidth=1200
+WorldMapFrame.SetPinPosition=false
 for _,watcher in ipairs(watchers) do
   if watcher.scripts.OnUpdate then watcher.scripts.OnUpdate(watcher,0.75) end
 end
