@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Grind Only
 ## Notes: Gold, buffs, grinding history and live efficiency analytics
-## Version: 1.8.1
+## Version: 1.8.2
 ## OptionalDeps: ForeverDB
 ## SavedVariables: GrindOnlyDB
 Efficiency.lua

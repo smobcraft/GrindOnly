@@ -2,11 +2,11 @@
 
 A local grinding analytics addon for **World of Warcraft: Forever**. Track earnings, experience, buffs and farming history, and explore potential farming targets using ForeverDB.
 
-**Current addon version:** v1.8.1 (released). Target client interface: 16001. English loot and buff messages are assumed.
+**Current addon version:** v1.8.2 (released). Target client interface: 16001. English loot and buff messages are assumed.
 
 [Installation](#installation) · [Features](#features-and-how-to-use-them) · [Screenshots](#screenshots) · [Commands](#commands) · [Feedback](#feedback-and-development)
 
-![Version](https://img.shields.io/badge/version-1.8.1-blue) ![Client](https://img.shields.io/badge/client-WoW%20Forever-gold) ![Status](https://img.shields.io/badge/status-development-orange)
+![Version](https://img.shields.io/badge/version-1.8.2-blue) ![Client](https://img.shields.io/badge/client-WoW%20Forever-gold) ![Status](https://img.shields.io/badge/status-development-orange)
 
 ## Grind smarter
 
