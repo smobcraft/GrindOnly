@@ -10,7 +10,7 @@ TOC_VERSION_RE = re.compile(r"^## Version: (.+)$", re.MULTILINE)
 README_VERSION_RE = re.compile(
     r"^\*\*Current addon version:\*\* v"
     r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
-    r" \([^)]*\)\.$",
+    r" \([^)]*\)\.(?P<suffix>.*)$",
     re.MULTILINE,
 )
 README_BADGE_RE = re.compile(
@@ -135,7 +135,10 @@ def update_release_metadata(root, version):
     readme_path = root / "README.md"
     readme = readme_path.read_text(encoding="utf-8")
     updated_readme, line_count = README_VERSION_RE.subn(
-        f"**Current addon version:** v{version} (released).",
+        lambda match: (
+            f"**Current addon version:** v{version} (released)."
+            f"{match.group('suffix')}"
+        ),
         readme,
     )
     updated_readme, badge_count = README_BADGE_RE.subn(

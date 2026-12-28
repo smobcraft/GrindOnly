@@ -590,4 +590,116 @@ do
   GrindOnlyToggleMobMapPins=function()
     return setMapPinsEnabled(not mapPinsEnabled,true)
   end
+GrindOnlyMobAtlasSpotSuggestions=function(playerLevel,restPool)
+  playerLevel=tonumber(playerLevel)
+  if not playerLevel or playerLevel~=playerLevel or playerLevel<1 or playerLevel>60 then
+    return nil,'Player level is unavailable.'
+  end
+  local function finite(value)
+    return type(value)=='number' and value==value and value<math.huge and value>-math.huge
+  end
+  restPool=tonumber(restPool)
+  if not finite(restPool) or restPool<0 then restPool=0 end
+  if not loadDB() then return nil,'ForeverDB is missing or could not be loaded.' end
+  if type(D.spm)~='table' then return nil,'ForeverDB spawn-position data is unavailable.' end
+  if not GrindOnlyPrediction or type(GrindOnlyPrediction.suggestSpots)~='function' then
+    return nil,'Forecast calculations are unavailable.'
+  end
+  local low,high=math.max(1,playerLevel-3),math.min(60,playerLevel+2)
+  local candidates,needed={},{}
+  for rawID,entry in pairs(D.npc) do
+    local id=tonumber(rawID)
+    if finite(id) and id>=1 and id%1==0 and type(entry)=='table' and type(entry[1])=='string' then
+      local minLevel,maxLevel=tonumber(entry[3]),tonumber(entry[4])
+      if finite(minLevel) and finite(maxLevel) and minLevel>=1 and maxLevel<=60 and
+        maxLevel>=low and minLevel<=high and maxLevel>=minLevel then
+        local maps=D.spm['c'..id]
+        if type(maps)=='table' then
+          for rawMapID,points in pairs(maps) do
+            local mapID=tonumber(rawMapID)
+            if finite(mapID) and mapID>0 and mapID%1==0 and type(points)=='table' then
+              local spawnCount=0
+              for i=1,#points-1,2 do
+                local x,y=tonumber(points[i]),tonumber(points[i+1])
+                if finite(x) and finite(y) and x>=0 and x<=1000 and y>=0 and y<=1000 then
+                  spawnCount=spawnCount+1
+                end
+              end
+              if spawnCount>0 then
+                local mapName
+                if GetMapNameByID then
+                  local ok,name=pcall(GetMapNameByID,mapID)
+                  if ok and type(name)=='string' and name~='' then mapName=name end
+                end
+                candidates[#candidates+1]={id=id,name=entry[1],minLevel=minLevel,
+                  maxLevel=maxLevel,mapID=mapID,mapName=mapName or ('Map '..mapID),
+                  spawnCount=spawnCount}
+                needed[id]=true
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  local loot={}
+  for id in pairs(needed) do loot[id]={ev=0,missing=0,count=0,items={}} end
+  local function addDrop(rawID,itemID,rawChance)
+    local id=tonumber(rawID)
+    if not id and type(rawID)=='string' then id=tonumber(rawID:match('^c(%d+)$')) end
+    itemID=tonumber(itemID)
+    local record=id and loot[id]
+    if not record or not finite(itemID) or itemID<1 or itemID%1~=0 or record.items[itemID] then return end
+    record.items[itemID]=true
+    record.count=record.count+1
+    local chance=tonumber(rawChance)
+    local itemPrice=price(itemID)
+    if finite(chance) and chance>0 and chance<=10000 and finite(itemPrice) and itemPrice>=0 then
+      local value=(chance/10000)*itemPrice
+      if finite(record.ev+value) then record.ev=record.ev+value
+      else record.missing=record.missing+1 end
+    else
+      record.missing=record.missing+1
+    end
+  end
+  if type(D.drop)=='table' then
+    for itemID,sources in pairs(D.drop) do
+      if type(sources)=='table' then
+        if type(sources[1])=='number' then
+          for i=1,#sources-1,2 do addDrop(sources[i],itemID,sources[i+1]) end
+        else
+          for i=1,#sources do
+            local row=sources[i]
+            if type(row)=='table' then
+              addDrop(row[1] or row.npc or row.source,itemID,row[2] or row.chance)
+            end
+          end
+        end
+      end
+    end
+  end
+  for _,candidate in ipairs(candidates) do
+    local record=loot[candidate.id]
+    local goldEntry=D.gold and (D.gold[candidate.id] or D.gold[tostring(candidate.id)])
+    local coin=type(goldEntry)=='table' and tonumber(goldEntry[1]) or nil
+    local coinKnown=finite(coin) and coin>=0
+    if not coinKnown then coin=0 end
+    candidate.ev=(record and record.ev or 0)+coin
+    candidate.missing=record and record.missing or 0
+    candidate.dropCount=record and record.count or 0
+    candidate.coinKnown=coinKnown
+    candidate.classification='normal'
+  end
+  local suggestions,kph,historicalKills=GrindOnlyPrediction.suggestSpots(
+    GrindOnlyDB or {},candidates,playerLevel,nil,GetTime and GetTime() or 0,restPool,5)
+  local maxXP,okXP=safeUnitValue(UnitXPMax,'player')
+  if okXP and maxXP==0 then
+    for _,suggestion in ipairs(suggestions) do
+      suggestion.forecast.xpk=nil
+      suggestion.forecast.xph=nil
+    end
+  end
+  return suggestions,{candidateCount=#candidates,kph=kph,historicalKills=historicalKills,
+    maxLevel=okXP and maxXP==0}
+end
 end

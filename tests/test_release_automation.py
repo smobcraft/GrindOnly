@@ -104,7 +104,8 @@ class TestReleaseMetadata(unittest.TestCase):
             readme_path = root / "README.md"
             readme_path.write_text(
                 "**Current addon version:** v1.3.19 "
-                "(the release has not yet been published).\n"
+                "(the release has not yet been published). "
+                "Target client interface: 16001. English loot and buff messages are assumed.\n"
                 "![Version](https://img.shields.io/badge/version-1.3.19-blue)\n"
                 "Unrelated documentation.\n",
                 encoding="utf-8",
@@ -117,7 +118,11 @@ class TestReleaseMetadata(unittest.TestCase):
                 "## Version: 1.4.0\n## Title: Grind Only\n",
             )
             readme = readme_path.read_text(encoding="utf-8")
-            self.assertIn("**Current addon version:** v1.4.0 (released).", readme)
+            self.assertIn(
+                "**Current addon version:** v1.4.0 (released). "
+                "Target client interface: 16001. English loot and buff messages are assumed.",
+                readme,
+            )
             self.assertIn("version-1.4.0-blue", readme)
             self.assertIn("Unrelated documentation.", readme)
 
@@ -127,7 +132,11 @@ class TestReleaseMetadata(unittest.TestCase):
                 toc_path.read_text(encoding="utf-8"),
             )
             updated_readme = readme_path.read_text(encoding="utf-8")
-            self.assertIn("**Current addon version:** v1.4.1 (released).", updated_readme)
+            self.assertIn(
+                "**Current addon version:** v1.4.1 (released). "
+                "Target client interface: 16001. English loot and buff messages are assumed.",
+                updated_readme,
+            )
             self.assertIn("version-1.4.1-blue", updated_readme)
 
     def test_metadata_sync_rejects_unexpected_readme_shape(self):

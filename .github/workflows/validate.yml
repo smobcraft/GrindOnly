@@ -20,6 +20,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y lua5.1
       - run: python3 tools/validate.py
       - run: lua5.1 tests/prediction.lua
+      - run: lua5.1 tests/spot_suggestions.lua
+      - run: lua5.1 tests/spot_adapter.lua
       - run: lua5.1 tests/efficiency.lua
       - run: lua5.1 tests/loot.lua
       - run: lua5.1 tests/map_pins.lua
