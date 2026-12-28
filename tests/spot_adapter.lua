@@ -1,5 +1,5 @@
 local function newFrame()
-  local frame={scripts={}}
+  local frame={scripts={},fontStrings={}}
   function frame:SetScript(name,script) self.scripts[name]=script end
   function frame:SetSize(width,height) self.width,self.height=width,height end
   function frame:SetPoint(...) self.point={...} end
