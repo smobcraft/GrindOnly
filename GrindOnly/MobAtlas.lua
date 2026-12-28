@@ -406,7 +406,16 @@ do
     end
     local mid=getMap();local parent=mapParent()
     if mid~=selectedSpot.mapID or not parent then clearSpotPins();return end
-    local renderKey=tostring(mid)..':'..tostring(selectedSpot.npcID)..':'..tostring(parent)
+    local width,height
+    local sized=pcall(function()
+      width,height=parent:GetWidth(),parent:GetHeight()
+    end)
+    if not sized or not finite(width) or not finite(height) or width<=0 or height<=0 then
+      clearSpotPins()
+      return
+    end
+    local renderKey=tostring(mid)..':'..tostring(selectedSpot.npcID)..':'..
+      tostring(parent)..':'..tostring(width)..':'..tostring(height)
     if renderKey==spotPinKey then return end
     clearSpotPins()
     local cells,keys={},{}
@@ -431,19 +440,28 @@ do
       local cell=cells[key]
       local x,y=cell.x/cell.count,cell.y/cell.count
       local marker=CreateFrame('Button',nil,parent)
-      marker:SetSize(22,22);marker:SetFrameLevel(parent:GetFrameLevel()+40)
+      marker:SetSize(30,30)
+      if WorldMapFrame.GetFrameStrata and marker.SetFrameStrata then
+        local ok,strata=pcall(WorldMapFrame.GetFrameStrata,WorldMapFrame)
+        if ok and type(strata)=='string' then marker:SetFrameStrata(strata) end
+      end
+      local canvasLevel=parent.GetFrameLevel and parent:GetFrameLevel() or 0
+      local mapLevel=WorldMapFrame.GetFrameLevel and WorldMapFrame:GetFrameLevel() or 0
+      marker:SetFrameLevel(math.max(canvasLevel,mapLevel)+60)
       marker:EnableMouse(true)
       local background=marker:CreateTexture(nil,'BACKGROUND')
-      background:SetAllPoints();background:SetColorTexture(.96,.72,.24,.9)
+      background:SetAllPoints();background:SetColorTexture(.04,.11,.17,.98)
+      local rim=marker:CreateTexture(nil,'BORDER')
+      rim:SetPoint('CENTER');rim:SetSize(34,34);rim:SetColorTexture(1,.38,.06,1)
       local icon=marker:CreateTexture(nil,'ARTWORK')
       icon:SetTexture('Interface\\Icons\\INV_Misc_Coin_01')
-      icon:SetSize(17,17);icon:SetPoint('CENTER')
+      icon:SetSize(24,24);icon:SetPoint('CENTER')
       if cell.count>1 then
         local count=marker:CreateFontString(nil,'OVERLAY','GameFontNormalSmall')
         count:SetPoint('BOTTOMRIGHT',marker,'BOTTOMRIGHT',3,-2)
         count:SetText(tostring(cell.count))
       end
-      marker:SetPoint('CENTER',parent,'TOPLEFT',parent:GetWidth()*x,-parent:GetHeight()*y)
+      marker:SetPoint('CENTER',parent,'TOPLEFT',width*x,-height*y)
       local spotName,spawnCount=selectedSpot.name,cell.count
       marker:SetScript('OnEnter',function(self)
         if not GameTooltip then return end
