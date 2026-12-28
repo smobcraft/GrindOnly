@@ -179,12 +179,15 @@ class TestReleaseAnnouncement(unittest.TestCase):
             404,
             "Not Found",
             {},
-            BytesIO(b'{"message":"Unknown Webhook","code":10015}'),
+            BytesIO(
+                b'{"message":"Unknown Webhook 123456 secret-token","code":10015}'
+            ),
         )
         with patch.object(announce_release, "urlopen", side_effect=error):
             with self.assertRaisesRegex(
                 RuntimeError,
-                r"HTTP 404 \(Discord error 10015\)",
+                r"HTTP 404 \(Discord error 10015\) "
+                r"\(Discord message: Unknown Webhook \[redacted\] \[redacted\]\)",
             ) as raised:
                 send_discord_message(webhook_url, "test")
 
@@ -198,13 +201,13 @@ class TestReleaseAnnouncement(unittest.TestCase):
             "https://discord.com/api/webhooks/123456/secret-token",
             502,
             "Bad Gateway",
-            {},
+            {"Content-Type": "text/html; charset=utf-8", "Server": "cloudflare"},
             BytesIO(b"not-json"),
         )
         with patch.object(announce_release, "urlopen", side_effect=error):
             with self.assertRaisesRegex(
                 RuntimeError,
-                "Discord webhook delivery failed: HTTP 502",
+                "HTTP 502 .*content type text/html.*server cloudflare",
             ):
                 send_discord_message(
                     "https://discord.com/api/webhooks/123456/secret-token",
