@@ -64,16 +64,29 @@ end
 GrindOnlyDB={sessions={{level=40,duration=600,kills=20}},mobs={}}
 ForeverDB={
   npc={
-    [100]={'Wolf',nil,39,41},
-    [101]={'Bear',nil,40,42},
-    [102]={'Too low',nil,20,20},
-    [103]={'No map data',nil,40,40},
+    [100]={'Wolf',nil,39,41,0},
+    [101]={'Bear',nil,40,42,0},
+    [102]={'Too low',nil,20,20,0},
+    [103]={'No map data',nil,40,40,0},
+    [104]={'Rare named mob',nil,40,40,4},
+    [105]={'Titled NPC','Questgiver',40,40,0},
+    [106]={'Sparse mob',nil,40,40,0},
+    [107]={'Slow respawn mob',nil,40,40,0},
+    [108]={'Dense mob',nil,40,40,0},
+    [109]={"Sin'Dall",nil,40,40,0},
   },
   spm={
-    ['c100']={[1]={100,200,300,400},[2]={100,200}},
-    ['c101']={[1]={300,400}},
+    ['c100']={[1]={100,200,110,210,120,220,130,230,300,400},[2]={100,200,300,400}},
+    ['c101']={[1]={300,400,310,410,320,420,330,430}},
     ['c102']={[1]={100,100}},
+    ['c104']={[1]={100,200,110,210,120,220,130,230}},
+    ['c105']={[1]={100,200,110,210,120,220,130,230}},
+    ['c106']={[1]={100,200,110,210,120,220}},
+    ['c107']={[1]={100,200,110,210,120,220,130,230}},
+    ['c108']={[1]={100,200,110,210,120,220,130,230}},
+    ['c109']={[1]={400,400,410,410,420,420,430,430}},
   },
+  resp={['c107']=240,['c108']=120},
   drop={
     [500]={{100,5000}},
     [501]={{100,1000},{101,4000}},
@@ -91,8 +104,11 @@ assert(results[1].name=='Bear' and results[1].mapName=='Zone 1')
 assert(results[1].forecast.gpk==410 and results[1].forecast.gph==49200)
 assert(results[1].missing==1)
 assert(results[2].name=='Wolf' and results[2].forecast.gpk==170)
+assert(results[3].name=='Dense mob' and results[3].clusterSpawnCount==4 and
+    results[3].supplyKph==120,
+  'recorded respawn rates should be included when they support a sustained spot')
 local opened,count=GrindOnlyShowMobMapSpot(1,100)
-assert(opened and count==2 and mapShown and selectedMapID==1)
+assert(opened and count==5 and mapShown and selectedMapID==1)
 assert(spotMarkerCount==0,'markers should wait for the world map canvas to finish layout')
 canvasWidth,canvasHeight=1000,1000
 for _,watcher in ipairs(watchers) do
@@ -106,15 +122,18 @@ assert(markerFrames[1].parent==WorldMapDetailFrame and
   'selected spot markers should render above map addon pins')
 assert(markerFrames[1].fontStrings[2].text=='X',
   'selected spot markers should use a recognizable X symbol')
-assert(markerFrames[1].pinPosition[1]==0.1 and markerFrames[1].pinPosition[2]==0.2,
-  'selected spot markers should use the world map pin-position API')
+assert(markerFrames[1].fontStrings[3].text=='4',
+  'cluster markers should show the nearby spawn count')
+assert(math.abs(markerFrames[1].pinPosition[1]-0.115)<0.000001 and
+    math.abs(markerFrames[1].pinPosition[2]-0.215)<0.000001,
+  'selected spot markers should use the grouped spawn center with the world map pin-position API')
 canvasWidth=1200
 WorldMapFrame.SetPinPosition=false
 for _,watcher in ipairs(watchers) do
   if watcher.scripts.OnUpdate then watcher.scripts.OnUpdate(watcher,0.75) end
 end
 assert(spotMarkerCount==4,'markers should be repositioned when the map canvas resizes')
-assert(markerFrames[3].point[4]==120,
+assert(markerFrames[3].point[4]==138,
   're-rendered markers should follow the resized map canvas')
 assert(not GrindOnlyMobAtlasSettings.isMapPinsEnabled(GrindOnlyDB.mobAtlasSettings),
   'showing one selected spot must not enable persistent map pins')
