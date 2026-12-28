@@ -109,7 +109,7 @@ assert(markerFrames[1].fontStrings[2].text=='X',
 assert(markerFrames[1].pinPosition[1]==0.1 and markerFrames[1].pinPosition[2]==0.2,
   'selected spot markers should use the world map pin-position API')
 canvasWidth=1200
-WorldMapFrame.SetPinPosition=nil
+WorldMapFrame.SetPinPosition=false
 for _,watcher in ipairs(watchers) do
   if watcher.scripts.OnUpdate then watcher.scripts.OnUpdate(watcher,0.75) end
 end
