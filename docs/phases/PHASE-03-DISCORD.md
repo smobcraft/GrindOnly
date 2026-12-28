@@ -2,7 +2,7 @@
 
 Objective and exit gate: Consent-based feedback to issues; deduplicate and notify.
 
-Status: Phase 03A implementation exists and the maintainer reports that Discord authorization, bot startup, slash commands, issue creation and issue status lookup were verified locally. Phases 03B.0 through 03B.7 implementation and mocked validation are complete. The current Python suite passes 81 tests. Live verification of the new health/image-submission behavior has not been performed. Stable package v1.7.0 is published. Phase 04 autonomous issue-to-PR work is deferred and is not required for Phase 03 completion.
+Status: Phase 03A implementation exists and the maintainer reports that Discord authorization, bot startup, slash commands, issue creation and issue status lookup were verified locally. Phase 03B implementation and mocked validation are complete. Local release polling is used instead of the GitHub-hosted webhook notifier because that delivery path received HTTP 403 responses. Stable package v1.8.0 is published. Live verification of the current bot, release announcement, health/image-submission behavior has not been performed. Phase 04 autonomous issue-to-PR work is deferred and is not required for Phase 03 completion.
 
 ## Verification classes
 
@@ -16,7 +16,7 @@ Status: Phase 03A implementation exists and the maintainer reports that Discord 
 2. **03B.1 — Configuration and SQLite:** strict guild/channel/credential validation, optional updates channel, ignored runtime database, restart persistence and fail-safe startup.
 3. **03B.2 — Submission reliability:** normalized duplicate fingerprints, open-issue title checks, atomic/concurrency-safe submission records and clear uncertainty handling.
 4. **03B.3 — Approval integrity:** exact Discord maintainer ID, guild/channel checks, open-issue checks and deterministic issue-content revision hashes; no execution.
-5. **03B.4 — Polling and notifications:** issue-status notifications use configurable 5-minute default polling, a quiet baseline, persisted cursors/outbox, pagination and retryable delivery. Stable-release announcements are handled by a separate GitHub Actions workflow after `Publish release` completes; the local bot no longer polls releases. Delivery requires the `DISCORD_RELEASE_WEBHOOK_URL` repository secret.
+5. **03B.4 — Polling and notifications:** issue-status notifications and stable releases use configurable 5-minute default polling, public-repository gating, persisted cursors/outbox, pagination and retryable delivery. The first release poll announces the latest stable release once and baselines older releases; subsequent releases are deduplicated. Delivery uses the existing bot connection and configured guild channel; no incoming-webhook secret or inbound endpoint is used.
 6. **03B.5 — Context menu and images:** own-message-only context menu and editable public preview; PNG, JPEG, GIF, and WebP are linked from Discord's CDN. Links may expire, are not archived by the bot, and are included only after user confirmation. Other attachment types are excluded.
 7. **03B.6 — Operations:** rotating redacted logs, bounded polling backoff, graceful shutdown, single-instance protection, health diagnostics, and a Windows launcher using the existing virtual environment. Startup-task registration is not performed.
 8. **03B.7 — Completion:** mocked end-to-end tests and maintainer-only live verification; do not make real test issues or external writes without approval.
@@ -30,7 +30,7 @@ Slices 03B.1 through 03B.7 are implemented and covered by the final mocked suite
 - SQLite location and operational backup policy.
 - Image links point to Discord CDN rather than durable storage; expiry is accepted for the current scope.
 - No branch-protection rule or ruleset is configured for `master`; add one before accepting unreviewed community changes. In-game regression remains outstanding.
-- Configure and live-test the `DISCORD_RELEASE_WEBHOOK_URL` repository secret for completion-triggered release announcements.
+- Restart the local bot with the current source and live-test stable-release announcement delivery to its configured channel.
 - Verify Discord bot access to the configured update channel, or retain feedback-channel fallback.
 - Delivery is at-least-once across crashes; a Discord-accepted message whose local acknowledgement is interrupted may be sent again.
 - Non-image attachments are excluded. Rehosting or retaining images requires a separate storage/privacy decision.

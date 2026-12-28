@@ -84,10 +84,19 @@ class BotState:
                     WHERE fingerprint IS NOT NULL;
                 """
             )
-            connection.execute(
-                "UPDATE notification_outbox SET status = 'superseded' "
-                "WHERE kind = 'release' AND status = 'pending'"
-            )
+            legacy_release_migration = connection.execute(
+                "SELECT value FROM metadata WHERE key = ?",
+                ("release_outbox_migration_v1",),
+            ).fetchone()
+            if legacy_release_migration is None:
+                connection.execute(
+                    "UPDATE notification_outbox SET status = 'superseded' "
+                    "WHERE kind = 'release' AND status = 'pending'"
+                )
+                connection.execute(
+                    "INSERT INTO metadata(key, value) VALUES(?, ?)",
+                    ("release_outbox_migration_v1", "complete"),
+                )
             connection.execute(
                 "INSERT INTO metadata(key, value) VALUES(?, ?) "
                 "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP",
@@ -298,6 +307,37 @@ class BotState:
                         ") VALUES(?, ?, ?)",
                         (f"release:{release['id']}", "release", message),
                     )
+            connection.commit()
+        finally:
+            connection.close()
+
+    def ensure_release_notification(self, release, message):
+        event_key = f"release:{release['id']}"
+        connection = self.connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                "INSERT OR IGNORE INTO seen_releases(release_id, tag_name) "
+                "VALUES(?, ?)",
+                (str(release["id"]), release.get("tag_name") or ""),
+            )
+            existing = connection.execute(
+                "SELECT status FROM notification_outbox WHERE event_key = ?",
+                (event_key,),
+            ).fetchone()
+            if existing is None:
+                connection.execute(
+                    "INSERT INTO notification_outbox(event_key, kind, message) "
+                    "VALUES(?, 'release', ?)",
+                    (event_key, message),
+                )
+            elif existing[0] == "superseded":
+                connection.execute(
+                    "UPDATE notification_outbox SET status = 'pending', "
+                    "message = ?, attempts = 0, delivered_at = NULL "
+                    "WHERE event_key = ? AND status = 'superseded'",
+                    (message, event_key),
+                )
             connection.commit()
         finally:
             connection.close()

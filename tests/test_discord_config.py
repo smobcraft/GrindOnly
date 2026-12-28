@@ -119,6 +119,48 @@ class TestBotState(unittest.TestCase):
             self.assertEqual(second[0], "interaction-a")
             self.assertEqual(second[1], "pending")
 
+    def test_legacy_release_migration_runs_once_and_latest_can_be_requeued(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = BotState(Path(directory) / "bot.sqlite3")
+            state.initialize()
+            legacy_release = {"id": 22, "tag_name": "v1.6.0"}
+            state.record_releases([legacy_release], ["old release announcement"])
+
+            connection = state.connect()
+            try:
+                connection.execute(
+                    "DELETE FROM metadata WHERE key = 'release_outbox_migration_v1'"
+                )
+                connection.commit()
+            finally:
+                connection.close()
+
+            state.initialize()
+            connection = state.connect()
+            try:
+                row = connection.execute(
+                    "SELECT status FROM notification_outbox "
+                    "WHERE event_key = 'release:22'"
+                ).fetchone()
+            finally:
+                connection.close()
+            self.assertEqual(row, ("superseded",))
+
+            state.ensure_release_notification(
+                legacy_release,
+                "Grind Only v1.6.0 is out!",
+            )
+            state.record_releases(
+                [{"id": 23, "tag_name": "v1.8.0"}],
+                ["new release announcement"],
+            )
+            state.initialize()
+
+            pending_keys = [
+                row[0] for row in state.pending_notifications()
+            ]
+            self.assertEqual(pending_keys, ["release:22", "release:23"])
+
 
 if __name__ == "__main__":
     unittest.main()

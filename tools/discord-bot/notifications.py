@@ -1,6 +1,8 @@
 import json
 import logging
+import re
 from datetime import datetime, timezone
+from urllib.parse import quote
 
 import aiohttp
 import discord
@@ -8,6 +10,10 @@ import discord
 
 LOGGER = logging.getLogger(__name__)
 PAGE_SIZE = 100
+RELEASE_TAG_RE = re.compile(
+    r"v?(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+)
+REPOSITORY_RE = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
 
 class GitHubResponseError(Exception):
@@ -53,6 +59,36 @@ def _issue_message(repository, issue, previous_signature):
         f"{prefix} #{number}: **{title}**\n"
         f"State: {state} · Labels: {rendered_labels}\n{url}"
     )
+
+
+def _is_stable_release(release):
+    if not isinstance(release, dict):
+        return False
+    tag = release.get("tag_name")
+    release_id = release.get("id")
+    return (
+        type(release_id) is int
+        and release_id > 0
+        and isinstance(tag, str)
+        and RELEASE_TAG_RE.fullmatch(tag) is not None
+        and release.get("draft") is False
+        and release.get("prerelease") is False
+    )
+
+
+def _release_message(repository, release):
+    tag = release["tag_name"]
+    if (
+        not REPOSITORY_RE.fullmatch(repository)
+        or RELEASE_TAG_RE.fullmatch(tag) is None
+    ):
+        raise ValueError("Release announcement metadata is invalid")
+    version = tag[1:] if tag.startswith("v") else tag
+    download = (
+        f"https://github.com/{repository}/releases/download/"
+        f"{quote(tag, safe='')}/GrindOnly.zip"
+    )
+    return f"Grind Only v{version} is out!\nDownload: <{download}>"
 
 
 def _utc_timestamp():
@@ -178,6 +214,72 @@ class NotificationPoller:
         ]
         self.state.record_issue_changes(snapshots, next_cursor, messages)
 
+    async def _poll_releases(self):
+        try:
+            releases = await self.github(
+                "GET",
+                "/releases",
+                params={"per_page": PAGE_SIZE, "page": 1},
+            )
+        except (aiohttp.ClientError, TimeoutError, GitHubResponseError) as error:
+            self._poll_failed = True
+            LOGGER.warning("GitHub release poll failed (%s)", type(error).__name__)
+            return
+
+        if not isinstance(releases, list):
+            self._poll_failed = True
+            LOGGER.warning("GitHub release poll returned an unexpected response")
+            return
+
+        stable_releases = [
+            release for release in releases if _is_stable_release(release)
+        ]
+        try:
+            messages = [
+                _release_message(self.repository, release)
+                for release in stable_releases
+            ]
+        except (KeyError, TypeError, ValueError) as error:
+            self._poll_failed = True
+            LOGGER.warning(
+                "GitHub release poll contained invalid announcement metadata (%s)",
+                type(error).__name__,
+            )
+            return
+
+        if self.state.get_cursor("baseline_releases") is None:
+            latest = max(
+                stable_releases,
+                key=lambda release: (
+                    release.get("published_at") or "",
+                    release["id"],
+                ),
+                default=None,
+            )
+            self.state.baseline_releases(
+                [release for release in stable_releases if release is not latest]
+            )
+            if latest is not None:
+                self.state.ensure_release_notification(
+                    latest,
+                    _release_message(self.repository, latest),
+                )
+            return
+
+        self.state.record_releases(stable_releases, messages)
+        if stable_releases:
+            latest = max(
+                stable_releases,
+                key=lambda release: (
+                    release.get("published_at") or "",
+                    release["id"],
+                ),
+            )
+            self.state.ensure_release_notification(
+                latest,
+                _release_message(self.repository, latest),
+            )
+
     async def _deliver_pending(self):
         for event_key, kind, message, attempts in self.state.pending_notifications():
             try:
@@ -211,6 +313,7 @@ class NotificationPoller:
             self.last_poll_status = "visibility unconfirmed"
             return True
         await self._poll_issues()
+        await self._poll_releases()
         await self._deliver_pending()
         self.last_poll_at = _utc_timestamp()
         if self._poll_failed:

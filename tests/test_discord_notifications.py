@@ -29,6 +29,23 @@ def issue(number=12, state="open", labels=None, title="Example issue", updated_a
     }
 
 
+def stable_release(
+    release_id,
+    tag,
+    *,
+    draft=False,
+    prerelease=False,
+    published_at="2026-12-28T19:54:00Z",
+):
+    return {
+        "id": release_id,
+        "tag_name": tag,
+        "draft": draft,
+        "prerelease": prerelease,
+        "published_at": published_at,
+    }
+
+
 class TestNotificationPoller(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.temp_directory = tempfile.TemporaryDirectory()
@@ -36,6 +53,7 @@ class TestNotificationPoller(unittest.IsolatedAsyncioTestCase):
         self.state.initialize()
         self.addCleanup(self.temp_directory.cleanup)
         self.issues = [issue()]
+        self.releases = []
         self.repo_private = False
         self.github = AsyncMock(side_effect=self.fetch_github)
         self.deliver = AsyncMock()
@@ -51,6 +69,8 @@ class TestNotificationPoller(unittest.IsolatedAsyncioTestCase):
             return {"private": self.repo_private}
         if path == "/issues":
             return self.issues
+        if path == "/releases":
+            return self.releases
         raise AssertionError(f"Unexpected mocked endpoint: {path}")
 
     async def test_first_poll_baselines_without_historical_notifications(self):
@@ -59,10 +79,111 @@ class TestNotificationPoller(unittest.IsolatedAsyncioTestCase):
         self.deliver.assert_not_awaited()
         self.assertEqual(self.state.get_cursor("baseline_issues"), "complete")
         self.assertIsNotNone(self.state.get_cursor("issue_updated_at"))
-        self.assertNotIn(
+        self.assertIn(
             "/releases",
             [call.args[1] for call in self.github.await_args_list],
         )
+        self.assertEqual(self.state.get_cursor("baseline_releases"), "complete")
+
+    async def test_first_poll_announces_latest_stable_and_baselines_older_releases(self):
+        self.releases = [
+            stable_release(17, "v1.7.0", published_at="2026-12-27T19:54:00Z"),
+            stable_release(18, "v1.8.0"),
+        ]
+
+        await self.poller.poll_once()
+
+        self.assertEqual(
+            [call.args[0] for call in self.deliver.await_args_list],
+            [
+                "Grind Only v1.8.0 is out!\n"
+                "Download: <https://github.com/smobcraft/GrindOnly/"
+                "releases/download/v1.8.0/GrindOnly.zip>"
+            ],
+        )
+        connection = self.state.connect()
+        try:
+            seen = {
+                row[0]
+                for row in connection.execute(
+                    "SELECT release_id FROM seen_releases"
+                )
+            }
+        finally:
+            connection.close()
+        self.assertEqual(seen, {"17", "18"})
+
+        await self.poller.poll_once()
+
+        self.assertEqual(self.deliver.await_count, 1)
+
+    async def test_new_stable_release_is_announced_once(self):
+        self.releases = [stable_release(17, "v1.7.0")]
+        await self.poller.poll_once()
+
+        self.releases = [
+            stable_release(18, "v1.8.0"),
+            stable_release(17, "v1.7.0"),
+        ]
+        await self.poller.poll_once()
+        await self.poller.poll_once()
+
+        messages = [call.args[0] for call in self.deliver.await_args_list]
+        self.assertEqual(len(messages), 2)
+        self.assertEqual(messages.count(
+            "Grind Only v1.8.0 is out!\n"
+            "Download: <https://github.com/smobcraft/GrindOnly/"
+            "releases/download/v1.8.0/GrindOnly.zip>"
+        ), 1)
+
+    async def test_drafts_and_prereleases_are_not_announced(self):
+        self.releases = [
+            stable_release(17, "v1.7.0"),
+            stable_release(18, "v1.8.0", prerelease=True),
+            stable_release(19, "v1.9.0", draft=True),
+        ]
+
+        await self.poller.poll_once()
+
+        messages = [call.args[0] for call in self.deliver.await_args_list]
+        self.assertEqual(len(messages), 1)
+        self.assertIn("v1.7.0", messages[0])
+
+    async def test_release_delivery_failure_is_retried(self):
+        self.releases = [stable_release(18, "v1.8.0")]
+        self.deliver.side_effect = [TimeoutError(), None]
+
+        await self.poller.poll_once()
+
+        pending = self.state.pending_notifications()
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(pending[0][3], 1)
+
+        await self.poller.poll_once()
+
+        self.assertEqual(self.state.pending_notifications(), [])
+        self.assertEqual(self.deliver.await_count, 2)
+
+    async def test_release_fetch_failure_does_not_set_baseline(self):
+        async def fail_release_fetch(method, path, **kwargs):
+            if path == "":
+                return {"private": False}
+            if path == "/issues":
+                return self.issues
+            if path == "/releases":
+                raise aiohttp.ClientConnectionError()
+            raise AssertionError(f"Unexpected mocked endpoint: {path}")
+
+        self.github.side_effect = fail_release_fetch
+        await self.poller.poll_once()
+
+        self.assertIsNone(self.state.get_cursor("baseline_releases"))
+
+        self.github.side_effect = self.fetch_github
+        self.releases = [stable_release(18, "v1.8.0")]
+        await self.poller.poll_once()
+
+        self.assertEqual(self.deliver.await_count, 1)
 
     async def test_private_repository_content_is_not_polled_or_announced(self):
         self.repo_private = True
@@ -73,7 +194,7 @@ class TestNotificationPoller(unittest.IsolatedAsyncioTestCase):
         self.deliver.assert_not_awaited()
         self.assertIsNone(self.state.get_cursor("baseline_issues"))
 
-    async def test_issue_status_changes_are_delivered_without_release_polling(self):
+    async def test_issue_status_changes_are_delivered_with_release_polling(self):
         await self.poller.poll_once()
         changed_issue = issue(
             state="closed",
@@ -88,34 +209,10 @@ class TestNotificationPoller(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(messages), 1)
         self.assertIn("Issue status updated #12", messages[0])
         self.assertTrue(all("github.com/smobcraft/GrindOnly" in msg for msg in messages))
-        self.assertNotIn(
+        self.assertIn(
             "/releases",
             [call.args[1] for call in self.github.await_args_list],
         )
-
-    async def test_pending_legacy_release_message_is_superseded_on_restart(self):
-        self.state.record_releases(
-            [{"id": 22, "tag_name": "v1.6.0"}],
-            ["old release announcement"],
-        )
-        self.state.initialize()
-
-        await self.poller.poll_once()
-
-        self.deliver.assert_not_awaited()
-        self.assertEqual(self.state.pending_notifications(), [])
-        connection = self.state.connect()
-        try:
-            row = connection.execute(
-                "SELECT kind, message, status FROM notification_outbox "
-                "WHERE event_key = 'release:22'"
-            ).fetchone()
-        finally:
-            connection.close()
-        self.assertEqual(row, ("release", "old release announcement", "superseded"))
-
-        pending = self.state.pending_notifications()
-        self.assertEqual(pending, [])
 
     async def test_title_only_edit_does_not_send_status_notification(self):
         await self.poller.poll_once()
@@ -160,6 +257,8 @@ class TestNotificationPoller(unittest.IsolatedAsyncioTestCase):
                 return {"private": False}
             if path == "/issues":
                 raise aiohttp.ClientConnectionError()
+            if path == "/releases":
+                return self.releases
 
         self.github.side_effect = fail_issue_fetch
         await self.poller.poll_once()

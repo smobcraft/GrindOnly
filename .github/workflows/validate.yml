@@ -16,8 +16,10 @@ jobs:
           persist-credentials: false
       - name: Test release automation
         run: python3 -m unittest discover -s tests -p "test_release_automation.py" -v
-      - name: Test release announcements
-        run: python3 -m unittest discover -s tests -p "test_release_announcement.py" -v
+      - name: Install Discord bot test dependencies
+        run: python3 -m pip install -r tools/discord-bot/requirements.txt
+      - name: Test Discord bot
+        run: python3 -m unittest discover -s tests -p "test_discord_*.py" -v
       - name: Install Lua 5.1
         run: sudo apt-get update && sudo apt-get install -y lua5.1
       - run: python3 tools/validate.py

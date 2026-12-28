@@ -4,7 +4,7 @@
 |---|---|---|
 | 00 Foundation | Audit, conservative cleanup, docs, baseline tests | Local package verified; publication blockers recorded |
 | 01 Repository | Repository readiness, issue labels, branch protection, public conversion | Repository is public and source/asset rights and license are confirmed; GitHub requires changes through a pull request, with exact rule configuration to review |
-| 02 CI/releases | CI on branch pushes and PR updates, manually opened feature PRs, categorized release notes, publication on merged addon changes, manual patch-by-default semantic releases, completion-triggered Discord announcements, and post-release version-sync PRs | `Addon CI / test` passes and is required by the GitHub branch rule; release tag is new; artifact, configured Discord announcement, generated metadata PR (or documented manual fallback) and download are verified |
+| 02 CI/releases | CI on branch pushes and PR updates, manually opened feature PRs, categorized release notes, publication on merged addon changes, manual patch-by-default semantic releases, local-bot polling announcements, and post-release version-sync PRs | `Addon CI / test` passes and is required by the GitHub branch rule; release tag is new; artifact and download are verified; the local bot posts the published version/link when online; metadata PR (or documented manual fallback) is verified |
 | 03 Discord | Feedback commands, issue creation (including Discord-hosted image links), consent and issue-status notifications | Mocked lifecycle tests pass; maintainer completes live verification |
 | 04 AI worker | Deferred: isolated worker, independently verified approval provenance, optional draft PRs | Separate authorization and safety review before implementation |
 | 05 Security | Least privilege, timeouts, logs, injection tests, kill switch | Unauthorized jobs fail closed |
@@ -24,7 +24,7 @@ Implementation is split into maintainer-approved slices:
 | 03B.1 | Configuration and SQLite persistence | Configuration validation and restart-safe local state are tested |
 | 03B.2 | Duplicate detection and submission reliability | Concurrent/retried submissions are deduplicated and uncertain API results are disclosed |
 | 03B.3 | Maintainer authorization and approval integrity | Exact-ID authorization and content-revision approval records are tested fail closed |
-| 03B.4 | Release announcements and issue status notifications | Release-completion workflow and issue polling/delivery behavior are tested |
+| 03B.4 | Stable-release polling and issue status notifications | Public-repository gating, latest-release first-run announcement, older-release baseline, deduplication, retry, and issue delivery are tested |
 | 03B.5 | Message context menu and image links | Consent preview links supported Discord-hosted images; link expiry and public visibility are disclosed |
 | 03B.6 | Operational reliability and Windows startup | Redacted logs, bounded backoff, graceful shutdown, single-instance behavior, and user-login startup are covered |
 | 03B.7 | End-to-end validation and phase completion | Mocked end-to-end suite passes; live checks and any remaining blockers are documented |
