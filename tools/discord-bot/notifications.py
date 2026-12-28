@@ -1,8 +1,6 @@
 import json
 import logging
-import re
 from datetime import datetime, timezone
-from urllib.parse import quote
 
 import aiohttp
 import discord
@@ -10,9 +8,6 @@ import discord
 
 LOGGER = logging.getLogger(__name__)
 PAGE_SIZE = 100
-RELEASE_TAG_RE = re.compile(
-    r"v?(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
-)
 
 
 class GitHubResponseError(Exception):
@@ -40,18 +35,6 @@ def issue_status_signature(issue):
 def _escaped(value, limit):
     text = discord.utils.escape_markdown(str(value or ""))
     return text[:limit]
-
-
-def _release_message(repository, release):
-    tag = release.get("tag_name") or ""
-    version_match = RELEASE_TAG_RE.fullmatch(tag)
-    if not version_match:
-        raise ValueError("GitHub release tag must be a semantic version")
-
-    version = tag[1:] if tag.startswith("v") else tag
-    tag_path = quote(tag, safe="")
-    url = f"https://github.com/{repository}/releases/download/{tag_path}/GrindOnly.zip"
-    return f"Grind Only v{version} is out!\nDownload: <{url}>"
 
 
 def _issue_message(repository, issue, previous_signature):
@@ -123,35 +106,6 @@ class NotificationPoller:
             if len(result) < PAGE_SIZE:
                 return results
             page += 1
-
-    async def _poll_releases(self):
-        try:
-            releases = await self._fetch_pages("/releases", {})
-        except (aiohttp.ClientError, TimeoutError, GitHubResponseError) as error:
-            self._poll_failed = True
-            LOGGER.warning("GitHub release poll failed (%s)", type(error).__name__)
-            return
-
-        stable = [
-            release
-            for release in releases
-            if isinstance(release, dict)
-            and release.get("id") is not None
-            and release.get("published_at")
-            and not release.get("draft")
-            and not release.get("prerelease")
-        ]
-        stable.sort(key=lambda release: release.get("published_at") or "")
-
-        if self.state.get_cursor("baseline_releases") is None:
-            self.state.baseline_releases(stable)
-            return
-
-        messages = [
-            _release_message(self.repository, release)
-            for release in stable
-        ]
-        self.state.record_releases(stable, messages)
 
     async def _poll_issues(self):
         if self.state.get_cursor("baseline_issues") is None:
@@ -256,7 +210,6 @@ class NotificationPoller:
             self.consecutive_failures = 0
             self.last_poll_status = "visibility unconfirmed"
             return True
-        await self._poll_releases()
         await self._poll_issues()
         await self._deliver_pending()
         self.last_poll_at = _utc_timestamp()

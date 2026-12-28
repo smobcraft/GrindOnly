@@ -1,9 +1,14 @@
 -- Grind Only Mob Atlas - ForeverDB integration (WoW Forever 1.60.1)
 -- Reference data remains in ForeverDB; no copy is saved to GrindOnlyDB.
 do
-  local D, atlas, mapID, selectedID, page, matches, pins = nil,nil,nil,nil,1,{},{}
+  local D, atlas, mapID, selectedID, page, matches, pins, spotPins =
+    nil,nil,nil,nil,1,{},{},{}
+  local selectedSpot,spotPinKey=nil,nil
   local filterText, filterMin, filterMax = '',0,99
   local mapWasVisible=false
+  local function finite(value)
+    return type(value)=='number' and value==value and value<math.huge and value>-math.huge
+  end
   local function cash(n)
     n=math.max(0,math.floor(tonumber(n) or 0))
     return string.format('%dg %02ds %02dc',math.floor(n/10000),math.floor(n/100)%100,n%100)
@@ -390,6 +395,70 @@ do
     for _,p in ipairs(pins) do p:Hide();p:SetParent(UIParent) end
     wipe(pins)
   end
+  local function clearSpotPins()
+    for _,p in ipairs(spotPins) do p:Hide();p:SetParent(UIParent) end
+    wipe(spotPins);spotPinKey=nil
+  end
+  local function renderSelectedSpot()
+    if not selectedSpot or not WorldMapFrame or not WorldMapFrame:IsShown() then
+      clearSpotPins()
+      return
+    end
+    local mid=getMap();local parent=mapParent()
+    if mid~=selectedSpot.mapID or not parent then clearSpotPins();return end
+    local renderKey=tostring(mid)..':'..tostring(selectedSpot.npcID)..':'..tostring(parent)
+    if renderKey==spotPinKey then return end
+    clearSpotPins()
+    local cells,keys={},{}
+    local grid=20
+    for _,point in ipairs(selectedSpot.points) do
+      local cx=math.min(grid-1,math.floor(point.x*grid))
+      local cy=math.min(grid-1,math.floor(point.y*grid))
+      local key=cx..':'..cy
+      local cell=cells[key]
+      if not cell then
+        cell={x=0,y=0,count=0,cx=cx,cy=cy}
+        cells[key]=cell;keys[#keys+1]=key
+      end
+      cell.x=cell.x+point.x;cell.y=cell.y+point.y;cell.count=cell.count+1
+    end
+    table.sort(keys,function(ka,kb)
+      local a,b=cells[ka],cells[kb]
+      if a.cy~=b.cy then return a.cy<b.cy end
+      return a.cx<b.cx
+    end)
+    for _,key in ipairs(keys) do
+      local cell=cells[key]
+      local x,y=cell.x/cell.count,cell.y/cell.count
+      local marker=CreateFrame('Button',nil,parent)
+      marker:SetSize(22,22);marker:SetFrameLevel(parent:GetFrameLevel()+40)
+      marker:EnableMouse(true)
+      local background=marker:CreateTexture(nil,'BACKGROUND')
+      background:SetAllPoints();background:SetColorTexture(.96,.72,.24,.9)
+      local icon=marker:CreateTexture(nil,'ARTWORK')
+      icon:SetTexture('Interface\\Icons\\INV_Misc_Coin_01')
+      icon:SetSize(17,17);icon:SetPoint('CENTER')
+      if cell.count>1 then
+        local count=marker:CreateFontString(nil,'OVERLAY','GameFontNormalSmall')
+        count:SetPoint('BOTTOMRIGHT',marker,'BOTTOMRIGHT',3,-2)
+        count:SetText(tostring(cell.count))
+      end
+      marker:SetPoint('CENTER',parent,'TOPLEFT',parent:GetWidth()*x,-parent:GetHeight()*y)
+      local spotName,spawnCount=selectedSpot.name,cell.count
+      marker:SetScript('OnEnter',function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self,'ANCHOR_RIGHT')
+        GameTooltip:SetText(spotName)
+        GameTooltip:AddLine(spawnCount..' mapped spawn records',1,.82,.35)
+        GameTooltip:Show()
+      end)
+      marker:SetScript('OnLeave',function()
+        if GameTooltip then GameTooltip:Hide() end
+      end)
+      spotPins[#spotPins+1]=marker
+    end
+    spotPinKey=renderKey
+  end
   -- Spatial aggregation prevents arbitrary NPC iteration and the 180-pin cap
   -- from hiding whole sections of a zone. All observed spawn points contribute.
   local function showMapPins()
@@ -576,9 +645,11 @@ do
     if not mapPinsEnabled then
       updateMapVisibility()
       if #pins>0 then clearPins() end
+      renderSelectedSpot()
       return
     end
     oldRefresh()
+    renderSelectedSpot()
   end
   setMapPinsEnabled=function(enabled,announce)
     mapPinsEnabled=GrindOnlyMobAtlasSettings.setMapPinsEnabled(tooltipSettings(),enabled)
@@ -590,13 +661,74 @@ do
   GrindOnlyToggleMobMapPins=function()
     return setMapPinsEnabled(not mapPinsEnabled,true)
   end
+  local function openMapAt(mapID)
+    if C_Map and type(C_Map.OpenWorldMap)=='function' then
+      local ok,result=pcall(C_Map.OpenWorldMap,mapID)
+      if ok and result~=false then return true end
+    end
+    if WorldMapFrame and WorldMapFrame.Show then
+      local ok=pcall(WorldMapFrame.Show,WorldMapFrame)
+      if not ok then return false end
+    elseif ToggleWorldMap then
+      local ok=pcall(ToggleWorldMap)
+      if not ok then return false end
+    end
+    if WorldMapFrame and type(WorldMapFrame.SetMapID)=='function' then
+      local ok,result=pcall(WorldMapFrame.SetMapID,WorldMapFrame,mapID)
+      if ok and result~=false then return true end
+    end
+    if C_Map and type(C_Map.SetMapByID)=='function' then
+      local ok,result=pcall(C_Map.SetMapByID,mapID)
+      if ok and result~=false then return true end
+    end
+    if type(SetMapByID)=='function' then
+      local ok,result=pcall(SetMapByID,mapID)
+      if ok and result~=false then return true end
+    end
+    return false
+  end
+  GrindOnlyShowMobMapSpot=function(targetMapID,targetNPCID)
+    targetMapID,targetNPCID=tonumber(targetMapID),tonumber(targetNPCID)
+    if not finite(targetMapID) or targetMapID%1~=0 or targetMapID<1 or
+      not finite(targetNPCID) or targetNPCID%1~=0 or targetNPCID<1 then
+      return false,'Selected spot identifiers are invalid.'
+    end
+    if not loadDB() then return false,'ForeverDB is missing or could not be loaded.' end
+    local entry=npc(targetNPCID) or (D.npc and D.npc[tostring(targetNPCID)])
+    local maps=D.spm and D.spm['c'..targetNPCID]
+    local rawPoints=type(maps)=='table' and (maps[targetMapID] or maps[tostring(targetMapID)])
+    if type(entry)~='table' or type(rawPoints)~='table' then
+      return false,'No mapped spawn points are available for this spot.'
+    end
+    local points={}
+    for i=1,#rawPoints-1,2 do
+      local x,y=tonumber(rawPoints[i]),tonumber(rawPoints[i+1])
+      if finite(x) and finite(y) and x>=0 and x<=1000 and y>=0 and y<=1000 then
+        points[#points+1]={x=x/1000,y=y/1000}
+      end
+    end
+    if #points==0 then return false,'No valid mapped spawn points are available for this spot.' end
+    if not openMapAt(targetMapID) then
+      return false,'This client cannot navigate directly to that World Map location.'
+    end
+    local mapName
+    if GetMapNameByID then
+      local ok,name=pcall(GetMapNameByID,targetMapID)
+      if ok and type(name)=='string' and name~='' then mapName=name end
+    end
+    selectedSpot={
+      mapID=targetMapID,npcID=targetNPCID,name=entry[1] or ('NPC #'..targetNPCID),
+      mapName=mapName or ('Map '..targetMapID),points=points,
+    }
+    clearSpotPins()
+    mapID=nil
+    refreshMap()
+    return true,#points
+  end
 GrindOnlyMobAtlasSpotSuggestions=function(playerLevel,restPool)
   playerLevel=tonumber(playerLevel)
   if not playerLevel or playerLevel~=playerLevel or playerLevel<1 or playerLevel>60 then
     return nil,'Player level is unavailable.'
-  end
-  local function finite(value)
-    return type(value)=='number' and value==value and value<math.huge and value>-math.huge
   end
   restPool=tonumber(restPool)
   if not finite(restPool) or restPool<0 then restPool=0 end

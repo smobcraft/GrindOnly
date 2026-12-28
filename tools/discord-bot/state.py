@@ -85,6 +85,10 @@ class BotState:
                 """
             )
             connection.execute(
+                "UPDATE notification_outbox SET status = 'superseded' "
+                "WHERE kind = 'release' AND status = 'pending'"
+            )
+            connection.execute(
                 "INSERT INTO metadata(key, value) VALUES(?, ?) "
                 "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP",
                 ("schema_version", SCHEMA_VERSION),

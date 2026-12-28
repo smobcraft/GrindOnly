@@ -71,9 +71,29 @@ for i=1,5 do
  local title=U.Label(row,'',11,'pale');title:SetPoint('TOPLEFT',9,-7);title:SetWidth(504)
  local rates=U.Label(row,'',10,'gold');rates:SetPoint('TOPLEFT',9,-26);rates:SetWidth(504)
  local detail=U.Label(row,'',9,'muted');detail:SetPoint('TOPLEFT',9,-41);detail:SetWidth(504)
- recRows[i]={frame=row,title=title,rates=rates,detail=detail}
+ local rowData={frame=row,title=title,rates=rates,detail=detail}
+ local select=CreateFrame('Button',nil,row);select:SetAllPoints(row)
+ select:SetScript('OnEnter',function()title:SetTextColor(.96,.72,.34)end)
+ select:SetScript('OnLeave',function()title:SetTextColor(.91,.95,1)end)
+ select:SetScript('OnClick',function()
+  local result=rowData.result
+  if not result then return end
+  if not GrindOnlyShowMobMapSpot then
+   recStatus:SetText('World map spot navigation is unavailable.')
+   return
+  end
+  local ok,count=GrindOnlyShowMobMapSpot(result.mapID,result.id)
+  if not ok then
+   recStatus:SetText(count or 'Could not open this spot on the world map.')
+   return
+  end
+  recStatus:SetText(string.format('Showing %s spawn locations in %s.',result.name,result.mapName))
+ end)
+ rowData.select=select
+ recRows[i]=rowData
 end
-local defaultRecNote='Hourly rates use your broad historical kill rate; mob-specific speed and competition are not measured. Missing drop prices are omitted.'
+local mapClickNote='Click a spot to show its spawn clusters on the world map.'
+local defaultRecNote=mapClickNote..' Rates use broad history; mob speed and competition are not modeled, and missing prices are omitted.'
 local recNote=U.Label(recommendations,defaultRecNote,9,'muted')
 recNote:SetPoint('BOTTOMLEFT',18,12);recNote:SetWidth(520);recNote:SetWordWrap(true)
 recommendations:Hide()
@@ -94,7 +114,7 @@ end
 local function showRecommendations()
  recommendations:Show()
  recNote:SetText(defaultRecNote)
- for _,row in ipairs(recRows) do row.frame:Hide() end
+ for _,row in ipairs(recRows) do row.frame:Hide();row.result=nil end
  if not GrindOnlyMobAtlasSpotSuggestions then
   recStatus:SetText('Spot recommendations are unavailable.')
   return
@@ -116,7 +136,7 @@ local function showRecommendations()
  local results,summary=GrindOnlyMobAtlasSpotSuggestions(level,rested)
  if not results then recStatus:SetText(summary or 'Could not load ForeverDB spot data.');return end
  if summary.maxLevel then
-  recNote:SetText('At max level, XP/hr is not applicable. Gold uses your broad historical kill rate; mob-specific speed and competition are not measured. Missing drop prices are omitted.')
+  recNote:SetText(mapClickNote..' At max level, XP/hr is not applicable. Gold uses broad history; mob speed and competition are not modeled, and missing prices are omitted.')
  end
  if summary.kph then
   recStatus:SetText(string.format('Level %d - ~%s historical kills/hr (low-confidence rate estimate).',level,number(summary.kph)))
@@ -131,6 +151,7 @@ local function showRecommendations()
   local row=recRows[i]
   local forecast=result.forecast
   row.frame:Show()
+  row.result=result
   row.title:SetText(string.format('%s  |  Lv %d-%d  |  %s',
    result.name,result.minLevel,result.maxLevel,result.mapName))
   local goldRate=forecast.gph and ('~'..cash(forecast.gph)) or '--'
