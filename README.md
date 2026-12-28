@@ -36,7 +36,7 @@ test
 | Mobs | Stats → Mobs; select a row for observed kills, earnings and attributed drops. |
 | Loot | Stats → Loot; select an item for recorded sources; hover for native item tooltip. |
 | Zones | Stats → Zones; select a zone to drill into subzones and compare rates. Historical XP may be estimated. |
-| Spots | Stats → Spots or `/wgf spots` for observed farming locations; click **Find spots** on the main panel for level-matched ForeverDB suggestions with estimated gold/hr and XP/hr. Click a suggestion to open its map and highlight its spawn clusters without enabling persistent map pins. |
+| Spots | Stats → Spots or `/wgf spots` for observed farming locations; click **Find spots** on the main panel for level-matched ForeverDB suggestions with estimated gold/hr and XP/hr. Click a suggestion to open its map and show bright X markers for grouped spawn clusters, above map-addon overlays and without enabling persistent map pins. |
 | Trends | Stats → Trends; choose Day, Week or Month. |
 | Notable | Stats → Notable; switch value/rarity sorting. |
 | Combat | Stats → Combat for approximate target timing and gaps. |

@@ -378,11 +378,15 @@ do
     return nil
   end
   local function mapParent()
-    if WorldMapFrame and WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer.Child then
-      return WorldMapFrame.ScrollContainer.Child
+    if WorldMapFrame and type(WorldMapFrame.GetCanvas)=='function' then
+      local ok,canvas=pcall(WorldMapFrame.GetCanvas,WorldMapFrame)
+      if ok and canvas then return canvas end
     end
-    -- Classic/Forever world map; WorldMapButton is the actual map texture canvas.
-    return WorldMapDetailFrame or WorldMapButton
+    if WorldMapFrame and WorldMapFrame.ScrollContainer then
+      return WorldMapFrame.ScrollContainer.Child or WorldMapFrame.ScrollContainer
+    end
+    -- Older clients expose the map texture canvas directly.
+    return WorldMapButton or WorldMapDetailFrame
   end
   local function atlasMessage(message)
     if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage('|cffedc55aGrind Only Atlas:|r '..message) end
@@ -440,28 +444,42 @@ do
       local cell=cells[key]
       local x,y=cell.x/cell.count,cell.y/cell.count
       local marker=CreateFrame('Button',nil,parent)
-      marker:SetSize(30,30)
-      if WorldMapFrame.GetFrameStrata and marker.SetFrameStrata then
-        local ok,strata=pcall(WorldMapFrame.GetFrameStrata,WorldMapFrame)
-        if ok and type(strata)=='string' then marker:SetFrameStrata(strata) end
-      end
+      marker:SetSize(44,44)
+      if marker.SetFrameStrata then marker:SetFrameStrata('DIALOG') end
       local canvasLevel=parent.GetFrameLevel and parent:GetFrameLevel() or 0
-      local mapLevel=WorldMapFrame.GetFrameLevel and WorldMapFrame:GetFrameLevel() or 0
-      marker:SetFrameLevel(math.max(canvasLevel,mapLevel)+60)
+      marker:SetFrameLevel(math.max(canvasLevel+1,10001))
       marker:EnableMouse(true)
-      local background=marker:CreateTexture(nil,'BACKGROUND')
-      background:SetAllPoints();background:SetColorTexture(.04,.11,.17,.98)
-      local rim=marker:CreateTexture(nil,'BORDER')
-      rim:SetPoint('CENTER');rim:SetSize(34,34);rim:SetColorTexture(1,.38,.06,1)
-      local icon=marker:CreateTexture(nil,'ARTWORK')
-      icon:SetTexture('Interface\\Icons\\INV_Misc_Coin_01')
-      icon:SetSize(24,24);icon:SetPoint('CENTER')
+      local backing=marker:CreateTexture(nil,'BACKGROUND',nil,-2)
+      backing:SetTexture('Interface\\CHARACTERFRAME\\TempPortraitAlphaMask')
+      backing:SetVertexColor(.02,.05,.08,.88)
+      backing:SetSize(30,30);backing:SetPoint('CENTER')
+      local halo=marker:CreateTexture(nil,'BACKGROUND',nil,-3)
+      halo:SetTexture('Interface\\CHARACTERFRAME\\TempPortraitAlphaMask')
+      halo:SetVertexColor(1,.42,.08,.8)
+      halo:SetSize(38,38);halo:SetPoint('CENTER')
+      local shadow=marker:CreateFontString(nil,'OVERLAY')
+      shadow:SetPoint('CENTER',marker,'CENTER',1,-1)
+      shadow:SetFont(STANDARD_TEXT_FONT or 'Fonts\\FRIZQT__.TTF',30,'THICKOUTLINE')
+      shadow:SetText('X');shadow:SetTextColor(0,0,0,1)
+      local label=marker:CreateFontString(nil,'OVERLAY')
+      label:SetPoint('CENTER')
+      label:SetFont(STANDARD_TEXT_FONT or 'Fonts\\FRIZQT__.TTF',30,'THICKOUTLINE')
+      label:SetText('X');label:SetTextColor(1,.86,.12,1)
       if cell.count>1 then
         local count=marker:CreateFontString(nil,'OVERLAY','GameFontNormalSmall')
         count:SetPoint('BOTTOMRIGHT',marker,'BOTTOMRIGHT',3,-2)
+        count:SetFont(STANDARD_TEXT_FONT or 'Fonts\\FRIZQT__.TTF',12,'THICKOUTLINE')
         count:SetText(tostring(cell.count))
+        count:SetTextColor(1,1,1,1)
       end
-      marker:SetPoint('CENTER',parent,'TOPLEFT',width*x,-height*y)
+      local positioned=false
+      if WorldMapFrame and type(WorldMapFrame.SetPinPosition)=='function' then
+        local ok,result=pcall(WorldMapFrame.SetPinPosition,WorldMapFrame,marker,x,y)
+        positioned=ok and result~=false
+      end
+      if not positioned then
+        marker:SetPoint('CENTER',parent,'TOPLEFT',width*x,-height*y)
+      end
       local spotName,spawnCount=selectedSpot.name,cell.count
       marker:SetScript('OnEnter',function(self)
         if not GameTooltip then return end
