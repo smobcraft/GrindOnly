@@ -57,7 +57,7 @@ local selectedMap,selectedNPC
 GrindOnlyMobAtlasSpotSuggestions=function()
   return {{
     id=321,name='Dire Wolf',minLevel=39,maxLevel=41,mapID=9,mapName='North Field',
-    spawnCount=4,missing=0,forecast={gph=12000,xph=25000},
+    spawnCount=4,clusterSpawnCount=4,supplyKph=120,missing=0,forecast={gph=12000,xph=25000},
   }},{kph=120}
 end
 GrindOnlyShowMobMapSpot=function(mapID,npcID)

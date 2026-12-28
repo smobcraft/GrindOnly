@@ -3,6 +3,14 @@ GrindOnlyPrediction={}
 do
  local P=GrindOnlyPrediction
  local cache={}
+ local MIN_SPOT_CLUSTER_SPAWNS=4
+ local MIN_RECORDED_SPAWN_SUPPLY_KPH=60
+ local function looksLikeUniqueName(name)
+  if type(name)~='string' then return true end
+  local lower=name:lower()
+  return lower:match('^the%s+')~=nil or lower:match('%s+the%s+')~=nil or
+   (not lower:find('%s') and lower:find("'",1,true)~=nil)
+ end
  function P.history(H,level,exclude,now)
   local c=cache[level];if c and c.h==H and c.exclude==exclude and now-c.t<30 then return c.kph,nil,c.kills end
   local kills,seconds=0,0
@@ -89,22 +97,38 @@ do
   for _,candidate in ipairs(candidates) do
    if type(candidate)=='table' then
     local minLevel,maxLevel=tonumber(candidate.minLevel),tonumber(candidate.maxLevel)
+    local rank=tonumber(candidate.rank)
+    local clusterSpawnCount=tonumber(candidate.clusterSpawnCount)
+    local spawnCount=tonumber(candidate.spawnCount)
+    local subname=candidate.subname
     if minLevel and maxLevel and maxLevel>=low and minLevel<=high and
-      tonumber(candidate.spawnCount) and candidate.spawnCount>0 then
-     local mobLevel=math.max(minLevel,math.min(maxLevel,playerLevel))
-     local observed=(observedByID[tostring(candidate.id)] or {})[mobLevel]
-     if not observed and not observedByID[tostring(candidate.id)] then
-      observed=(observedByName[candidate.name] or {})[mobLevel]
+      rank==0 and (subname==nil or subname=='') and not looksLikeUniqueName(candidate.name) and
+      spawnCount and spawnCount>0 and clusterSpawnCount and
+      clusterSpawnCount>=MIN_SPOT_CLUSTER_SPAWNS then
+     local respawnSeconds=tonumber(candidate.respawnSeconds)
+     local supplyKph
+     local enoughRespawns=true
+     if respawnSeconds and respawnSeconds>0 then
+      supplyKph=clusterSpawnCount*3600/respawnSeconds
+      enoughRespawns=supplyKph>=math.max(MIN_RECORDED_SPAWN_SUPPLY_KPH,kph or 0)
      end
-     observed=observed or {kills=0,earn=0}
-     local forecast=P.forecast(H,candidate.id,candidate.name,mobLevel,playerLevel,
-      candidate.ev,candidate.missing,candidate.coinKnown,candidate.dropCount,
-      exclude,now,candidate.classification,restPool,observed)
-     local result={}
-     for key,value in pairs(candidate) do result[key]=value end
-     result.level=mobLevel
-     result.forecast=forecast
-     out[#out+1]=result
+     if enoughRespawns then
+      local mobLevel=math.max(minLevel,math.min(maxLevel,playerLevel))
+      local observed=(observedByID[tostring(candidate.id)] or {})[mobLevel]
+      if not observed and not observedByID[tostring(candidate.id)] then
+       observed=(observedByName[candidate.name] or {})[mobLevel]
+      end
+      observed=observed or {kills=0,earn=0}
+      local forecast=P.forecast(H,candidate.id,candidate.name,mobLevel,playerLevel,
+       candidate.ev,candidate.missing,candidate.coinKnown,candidate.dropCount,
+       exclude,now,candidate.classification,restPool,observed)
+      local result={}
+      for key,value in pairs(candidate) do result[key]=value end
+      result.level=mobLevel
+      result.forecast=forecast
+      result.supplyKph=supplyKph
+      out[#out+1]=result
+     end
     end
    end
   end

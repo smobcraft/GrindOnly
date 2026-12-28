@@ -93,7 +93,9 @@ for i=1,5 do
  recRows[i]=rowData
 end
 local mapClickNote='Click a spot to show its spawn clusters on the world map.'
-local defaultRecNote=mapClickNote..' Rates use broad history; mob speed and competition are not modeled, and missing prices are omitted.'
+local eligibilityNote='Normal-rank, untitled mobs with at least 4 nearby mapped spawns are shown; obvious unique-name patterns are skipped because rank data can be incomplete. Recorded respawn timers must support the estimated grind rate; missing timers are unknown.'
+local rateNote='Rates use broad history; mob speed and competition are not modeled, and missing prices are omitted.'
+local defaultRecNote=mapClickNote..' '..eligibilityNote..' '..rateNote
 local recNote=U.Label(recommendations,defaultRecNote,9,'muted')
 recNote:SetPoint('BOTTOMLEFT',18,12);recNote:SetWidth(520);recNote:SetWordWrap(true)
 recommendations:Hide()
@@ -136,7 +138,7 @@ local function showRecommendations()
  local results,summary=GrindOnlyMobAtlasSpotSuggestions(level,rested)
  if not results then recStatus:SetText(summary or 'Could not load ForeverDB spot data.');return end
  if summary.maxLevel then
-  recNote:SetText(mapClickNote..' At max level, XP/hr is not applicable. Gold uses broad history; mob speed and competition are not modeled, and missing prices are omitted.')
+  recNote:SetText(mapClickNote..' '..eligibilityNote..' At max level, XP/hr is not applicable. '..rateNote)
  end
  if summary.kph then
   recStatus:SetText(string.format('Level %d - ~%s historical kills/hr (low-confidence rate estimate).',level,number(summary.kph)))
@@ -144,7 +146,7 @@ local function showRecommendations()
   recStatus:SetText(string.format('Level %d - no comparable history yet; hourly rates are unavailable.',level))
  end
  if #results==0 then
-  recStatus:SetText(string.format('No mapped ForeverDB NPCs overlap levels %d-%d.',math.max(1,level-3),math.min(60,level+2)))
+  recStatus:SetText('No level-matched normal-rank mobs meet the name, spawn-density and recorded-respawn checks.')
   return
  end
  for i,result in ipairs(results) do
@@ -157,9 +159,16 @@ local function showRecommendations()
   local goldRate=forecast.gph and ('~'..cash(forecast.gph)) or '--'
   local xpRate=forecast.xph and ('~'..number(forecast.xph)) or (summary.maxLevel and 'MAX LEVEL' or '--')
   row.rates:SetText('Est. gold/hr: '..goldRate..'    Est. XP/hr: '..xpRate)
+  local details=string.format('%d mapped spawns; %d nearby',
+   result.spawnCount,result.clusterSpawnCount)
+  if result.supplyKph then
+   details=details..'; ~'..number(result.supplyKph)..' estimated spawns/hr'
+  else
+   details=details..'; respawn not recorded'
+  end
   local missing=result.missing or 0
   local priceNote=missing>0 and ('  |  '..missing..' drops lack known values') or ''
-  row.detail:SetText(string.format('%d mapped spawn points%s',result.spawnCount,priceNote))
+  row.detail:SetText(details..priceNote)
  end
 end
 spotsButton:SetScript('OnClick',showRecommendations)

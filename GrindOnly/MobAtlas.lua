@@ -377,6 +377,7 @@ do
     end
     return nil
   end
+  local spotGridSize=20
   local function mapParent()
     if WorldMapFrame and type(WorldMapFrame.GetCanvas)=='function' then
       local ok,canvas=pcall(WorldMapFrame.GetCanvas,WorldMapFrame)
@@ -423,7 +424,7 @@ do
     if renderKey==spotPinKey then return end
     clearSpotPins()
     local cells,keys={},{}
-    local grid=20
+    local grid=spotGridSize
     for _,point in ipairs(selectedSpot.points) do
       local cx=math.min(grid-1,math.floor(point.x*grid))
       local cy=math.min(grid-1,math.floor(point.y*grid))
@@ -761,6 +762,35 @@ do
     refreshMap()
     return true,#points
   end
+local function spawnDistribution(points)
+  local cells,occupied={},{}
+  local spawnCount=0
+  for i=1,#points-1,2 do
+    local x,y=tonumber(points[i]),tonumber(points[i+1])
+    if finite(x) and finite(y) and x>=0 and x<=1000 and y>=0 and y<=1000 then
+      local cx=math.min(spotGridSize-1,math.floor(x*spotGridSize/1000))
+      local cy=math.min(spotGridSize-1,math.floor(y*spotGridSize/1000))
+      local key=cx..':'..cy
+      if not cells[key] then
+        cells[key]=0
+        occupied[#occupied+1]={x=cx,y=cy}
+      end
+      cells[key]=cells[key]+1
+      spawnCount=spawnCount+1
+    end
+  end
+  local clusterSpawnCount=0
+  for _,cell in ipairs(occupied) do
+    local nearby=0
+    for dx=-1,1 do
+      for dy=-1,1 do
+        nearby=nearby+(cells[(cell.x+dx)..':'..(cell.y+dy)] or 0)
+      end
+    end
+    clusterSpawnCount=math.max(clusterSpawnCount,nearby)
+  end
+  return spawnCount,clusterSpawnCount
+end
 GrindOnlyMobAtlasSpotSuggestions=function(playerLevel,restPool)
   playerLevel=tonumber(playerLevel)
   if not playerLevel or playerLevel~=playerLevel or playerLevel<1 or playerLevel>60 then
@@ -779,29 +809,30 @@ GrindOnlyMobAtlasSpotSuggestions=function(playerLevel,restPool)
     local id=tonumber(rawID)
     if finite(id) and id>=1 and id%1==0 and type(entry)=='table' and type(entry[1])=='string' then
       local minLevel,maxLevel=tonumber(entry[3]),tonumber(entry[4])
+      -- ForeverDB stores creature rank in the fifth NPC field; rank 0 is normal.
+      local rank=tonumber(entry[5])
+      local subname=entry[2]
       if finite(minLevel) and finite(maxLevel) and minLevel>=1 and maxLevel<=60 and
-        maxLevel>=low and minLevel<=high and maxLevel>=minLevel then
+        maxLevel>=low and minLevel<=high and maxLevel>=minLevel and rank==0 and
+        (subname==nil or subname=='') then
         local maps=D.spm['c'..id]
         if type(maps)=='table' then
           for rawMapID,points in pairs(maps) do
             local mapID=tonumber(rawMapID)
             if finite(mapID) and mapID>0 and mapID%1==0 and type(points)=='table' then
-              local spawnCount=0
-              for i=1,#points-1,2 do
-                local x,y=tonumber(points[i]),tonumber(points[i+1])
-                if finite(x) and finite(y) and x>=0 and x<=1000 and y>=0 and y<=1000 then
-                  spawnCount=spawnCount+1
-                end
-              end
+              local spawnCount,clusterSpawnCount=spawnDistribution(points)
               if spawnCount>0 then
                 local mapName
                 if GetMapNameByID then
                   local ok,name=pcall(GetMapNameByID,mapID)
                   if ok and type(name)=='string' and name~='' then mapName=name end
                 end
+                local respawnSeconds=tonumber(D.resp and D.resp['c'..id])
                 candidates[#candidates+1]={id=id,name=entry[1],minLevel=minLevel,
                   maxLevel=maxLevel,mapID=mapID,mapName=mapName or ('Map '..mapID),
-                  spawnCount=spawnCount}
+                  rank=rank,subname=subname,spawnCount=spawnCount,
+                  clusterSpawnCount=clusterSpawnCount,
+                  respawnSeconds=finite(respawnSeconds) and respawnSeconds>0 and respawnSeconds or nil}
                 needed[id]=true
               end
             end
