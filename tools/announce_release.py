@@ -225,9 +225,32 @@ def send_discord_message(webhook_url, message):
         except (UnicodeDecodeError, json.JSONDecodeError):
             response = None
         discord_code = response.get("code") if isinstance(response, dict) else None
+        discord_message = response.get("message") if isinstance(response, dict) else None
         details = f"HTTP {error.code}"
         if type(discord_code) is int:
             details += f" (Discord error {discord_code})"
+        if isinstance(discord_message, str):
+            discord_message = " ".join(discord_message.split())
+            webhook_parts = urlsplit(webhook_url).path.rstrip("/").split("/")
+            for sensitive_part in (webhook_url, *webhook_parts[-2:]):
+                if sensitive_part:
+                    discord_message = discord_message.replace(
+                        sensitive_part,
+                        "[redacted]",
+                    )
+            details += f" (Discord message: {discord_message[:120]})"
+        headers = error.headers or {}
+        content_type = headers.get("Content-Type")
+        if isinstance(content_type, str):
+            content_type = content_type.split(";", 1)[0]
+            content_type = re.sub(r"[^A-Za-z0-9._+/-]", "", content_type)[:80]
+            if content_type:
+                details += f" (content type {content_type})"
+        server = headers.get("Server")
+        if isinstance(server, str):
+            server = re.sub(r"[^A-Za-z0-9._/-]", "", server)[:60]
+            if server:
+                details += f" (server {server})"
         raise RuntimeError(f"Discord webhook delivery failed: {details}") from error
     except URLError as error:
         raise RuntimeError(
