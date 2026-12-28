@@ -61,11 +61,14 @@ jobs:
           echo "Selected release version: $VERSION"
       - name: Test release automation
         run: python3 -m unittest discover -s tests -p "test_release_automation.py" -v
+      - name: Test release announcements
+        run: python3 -m unittest discover -s tests -p "test_release_announcement.py" -v
       - run: sudo apt-get update && sudo apt-get install -y lua5.1
       - run: python3 tools/validate.py
       - run: lua5.1 tests/prediction.lua
       - run: lua5.1 tests/spot_suggestions.lua
       - run: lua5.1 tests/spot_adapter.lua
+      - run: lua5.1 tests/spot_dashboard.lua
       - run: lua5.1 tests/efficiency.lua
       - run: lua5.1 tests/loot.lua
       - run: lua5.1 tests/map_pins.lua
@@ -192,12 +195,30 @@ jobs:
 
           None. This PR changes release metadata only.
           EOF
-            gh pr create \
+            PR_CREATE_OUTPUT="$RUNNER_TEMP/release-pr-create.log"
+            if gh pr create \
               --repo "$GH_REPO" \
               --head "$BRANCH" \
               --base master \
               --title "docs: sync released version v${VERSION}" \
-              --body-file "$RUNNER_TEMP/release-pr-body.md"
+              --body-file "$RUNNER_TEMP/release-pr-body.md" \
+              >"$PR_CREATE_OUTPUT" 2>&1; then
+              cat "$PR_CREATE_OUTPUT"
+            else
+              if ! grep -Fq \
+                "GitHub Actions is not permitted to create or approve pull requests" \
+                "$PR_CREATE_OUTPUT"; then
+                cat "$PR_CREATE_OUTPUT" >&2
+                exit 1
+              fi
+              echo "::warning title=Release metadata PR not created::The version-sync branch was pushed, but repository Actions settings prohibit PR creation."
+              {
+                echo "### Release metadata PR not created"
+                echo "The release was published and the version-sync branch was pushed, but GitHub Actions is not allowed to create pull requests for this repository."
+                echo "Open the metadata PR manually: https://github.com/${GH_REPO}/pull/new/${BRANCH}"
+                echo "To restore automatic PR creation, enable **Allow GitHub Actions to create and approve pull requests** in repository Actions settings."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
           else
             echo "Release metadata pull request #${PULL_REQUEST} is already open."
           fi

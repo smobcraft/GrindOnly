@@ -2,7 +2,7 @@
 
 Objective and exit gate: Consent-based feedback to issues; deduplicate and notify.
 
-Status: Phase 03A implementation exists and the maintainer reports that Discord authorization, bot startup, slash commands, issue creation and issue status lookup were verified locally. Phases 03B.0 through 03B.7 implementation and mocked validation are complete. The final suite passes 65 tests. Live verification of the new health/image-submission behavior has not been performed. The repository is public, but no stable addon release has been published. Phase 04 autonomous issue-to-PR work is deferred and is not required for Phase 03 completion.
+Status: Phase 03A implementation exists and the maintainer reports that Discord authorization, bot startup, slash commands, issue creation and issue status lookup were verified locally. Phases 03B.0 through 03B.7 implementation and mocked validation are complete. The current Python suite passes 81 tests. Live verification of the new health/image-submission behavior has not been performed. Stable package v1.7.0 is published. Phase 04 autonomous issue-to-PR work is deferred and is not required for Phase 03 completion.
 
 ## Verification classes
 
@@ -16,7 +16,7 @@ Status: Phase 03A implementation exists and the maintainer reports that Discord 
 2. **03B.1 — Configuration and SQLite:** strict guild/channel/credential validation, optional updates channel, ignored runtime database, restart persistence and fail-safe startup.
 3. **03B.2 — Submission reliability:** normalized duplicate fingerprints, open-issue title checks, atomic/concurrency-safe submission records and clear uncertainty handling.
 4. **03B.3 — Approval integrity:** exact Discord maintainer ID, guild/channel checks, open-issue checks and deterministic issue-content revision hashes; no execution.
-5. **03B.4 — Polling and notifications:** complete. Configurable 5-minute default polling, quiet baseline, persisted cursors/outbox, pagination, fail-closed public-repository check, status/release de-duplication and retryable delivery.
+5. **03B.4 — Polling and notifications:** issue-status notifications use configurable 5-minute default polling, a quiet baseline, persisted cursors/outbox, pagination and retryable delivery. Stable-release announcements are handled by a separate GitHub Actions workflow after `Publish release` completes; the local bot no longer polls releases. Delivery requires the `DISCORD_RELEASE_WEBHOOK_URL` repository secret.
 6. **03B.5 — Context menu and images:** own-message-only context menu and editable public preview; PNG, JPEG, GIF, and WebP are linked from Discord's CDN. Links may expire, are not archived by the bot, and are included only after user confirmation. Other attachment types are excluded.
 7. **03B.6 — Operations:** rotating redacted logs, bounded polling backoff, graceful shutdown, single-instance protection, health diagnostics, and a Windows launcher using the existing virtual environment. Startup-task registration is not performed.
 8. **03B.7 — Completion:** mocked end-to-end tests and maintainer-only live verification; do not make real test issues or external writes without approval.
@@ -30,7 +30,7 @@ Slices 03B.1 through 03B.7 are implemented and covered by the final mocked suite
 - SQLite location and operational backup policy.
 - Image links point to Discord CDN rather than durable storage; expiry is accepted for the current scope.
 - No branch-protection rule or ruleset is configured for `master`; add one before accepting unreviewed community changes. In-game regression remains outstanding.
-- GitHub release polling permissions and fine-grained token scope.
+- Configure and live-test the `DISCORD_RELEASE_WEBHOOK_URL` repository secret for completion-triggered release announcements.
 - Verify Discord bot access to the configured update channel, or retain feedback-channel fallback.
 - Delivery is at-least-once across crashes; a Discord-accepted message whose local acknowledgement is interrupted may be sent again.
 - Non-image attachments are excluded. Rehosting or retaining images requires a separate storage/privacy decision.

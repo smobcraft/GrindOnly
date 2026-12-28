@@ -2,11 +2,11 @@
 
 A local grinding analytics addon for **World of Warcraft: Forever**. Track earnings, experience, buffs and farming history, and explore potential farming targets using ForeverDB.
 
-**Current addon version:** v1.4.0 (the release has not yet been published). Target client interface: 16001. English loot and buff messages are assumed.
+**Current addon version:** v1.8.0 (planned next stable release; latest stable package is v1.7.0). Target client interface: 16001. English loot and buff messages are assumed.
 
 [Installation](#installation) · [Features](#features-and-how-to-use-them) · [Screenshots](#screenshots) · [Commands](#commands) · [Feedback](#feedback-and-development)
 
-![Version](https://img.shields.io/badge/version-1.4.0-blue) ![Client](https://img.shields.io/badge/client-WoW%20Forever-gold) ![Status](https://img.shields.io/badge/status-development-orange)
+![Version](https://img.shields.io/badge/version-1.8.0-blue) ![Client](https://img.shields.io/badge/client-WoW%20Forever-gold) ![Status](https://img.shields.io/badge/status-development-orange)
 
 ## Grind smarter
 
@@ -36,7 +36,7 @@ test
 | Mobs | Stats → Mobs; select a row for observed kills, earnings and attributed drops. |
 | Loot | Stats → Loot; select an item for recorded sources; hover for native item tooltip. |
 | Zones | Stats → Zones; select a zone to drill into subzones and compare rates. Historical XP may be estimated. |
-| Spots | Stats → Spots or `/wgf spots` for observed farming locations; click **Find spots** on the main panel for level-matched ForeverDB suggestions with estimated gold/hr and XP/hr. |
+| Spots | Stats → Spots or `/wgf spots` for observed farming locations; click **Find spots** on the main panel for level-matched ForeverDB suggestions with estimated gold/hr and XP/hr. Click a suggestion to open its map and highlight its spawn clusters without enabling persistent map pins. |
 | Trends | Stats → Trends; choose Day, Week or Month. |
 | Notable | Stats → Notable; switch value/rarity sorting. |
 | Combat | Stats → Combat for approximate target timing and gaps. |
@@ -77,7 +77,7 @@ Explorer and predictive tooltip screenshots will be added when current captures 
 
 `/wgf` and `/grindonly` are aliases. No argument toggles the dashboard. Subcommands: `show`, `hide`, `stats`, `buffs`, `spots`, `eff` (or `efficiency`), `mob <row number>`, `reset` (starts a new session, not a history wipe), `debug` (cast diagnostics).
 
-The separate Discord feedback bot accepts reports through commands and an own-message context menu with an editable preview. Supported image attachments are linked from Discord and may expire. `/approve <issue number>` records a content-revision approval and adds an `ai-ready` label; it does not authorize automated code execution. Open feature and maintenance PRs manually from your branch; the push-triggered PR-creation workflow has been removed. The release workflow can still open a version-metadata PR after a successful release. Release notes use GitHub's generated notes; maintainers can apply the `release-feature` or `release-bugfix` label to categorize a PR. This is not issue-to-PR code generation. See [bot setup and security details](tools/discord-bot/README.md).
+The separate Discord feedback bot accepts reports through commands and an own-message context menu with an editable preview. Supported image attachments are linked from Discord and may expire. `/approve <issue number>` records a content-revision approval and adds an `ai-ready` label; it does not authorize automated code execution. A maintainer prompt can authorize the assistant to implement a scoped change and prepare a descriptive PR; there is no issue-triggered autonomous coding workflow. See [contribution and release steps](CONTRIBUTING.md). A separate GitHub Actions workflow announces successful stable releases to Discord after the `Publish release` workflow completes. Configure the repository secret `DISCORD_RELEASE_WEBHOOK_URL` with a Discord incoming-webhook URL to enable delivery; to announce already-published v1.7.0, manually dispatch **Announce published release** with tag `v1.7.0`. Release metadata PRs are created automatically only when the repository allows GitHub Actions to create pull requests; otherwise, the release workflow leaves a version-sync branch and reports a manual PR link. Release notes use GitHub's generated notes; maintainers can apply the `release-feature` or `release-bugfix` label to categorize a PR. This is not issue-to-PR code generation. See [bot setup and security details](tools/discord-bot/README.md).
 
 `/goatlas` opens the atlas; `/goatlas <name>` searches; `/goatlas map` opens the map; middle-click the minimap button or use the world-map checkbox to toggle persisted map pins (off by default); `/goatlas level <min> <max>` filters map levels; `/goatlas tooltip on|off|toggle` controls notable loot; `/goatlas prediction on|off|detail|compact` controls forecasts; `/goatlas debug` prints database/map/hook diagnostics.
 
