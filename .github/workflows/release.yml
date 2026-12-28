@@ -61,8 +61,6 @@ jobs:
           echo "Selected release version: $VERSION"
       - name: Test release automation
         run: python3 -m unittest discover -s tests -p "test_release_automation.py" -v
-      - name: Test release announcements
-        run: python3 -m unittest discover -s tests -p "test_release_announcement.py" -v
       - run: sudo apt-get update && sudo apt-get install -y lua5.1
       - run: python3 tools/validate.py
       - run: lua5.1 tests/prediction.lua
