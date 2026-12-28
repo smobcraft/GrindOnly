@@ -36,6 +36,13 @@ def stable_release(
     draft=False,
     prerelease=False,
     published_at="2026-12-28T19:54:00Z",
+    body=(
+        "## What's Changed\n"
+        "* feat: map spot recommendations and release notifications "
+        "by @smobcraft in https://github.com/smobcraft/GrindOnly/pull/8\n"
+        "\n**Full Changelog**: "
+        "https://github.com/smobcraft/GrindOnly/compare/v1.7.0...v1.8.0"
+    ),
 ):
     return {
         "id": release_id,
@@ -43,6 +50,7 @@ def stable_release(
         "draft": draft,
         "prerelease": prerelease,
         "published_at": published_at,
+        "body": body,
     }
 
 
@@ -97,6 +105,7 @@ class TestNotificationPoller(unittest.IsolatedAsyncioTestCase):
             [call.args[0] for call in self.deliver.await_args_list],
             [
                 "Grind Only v1.8.0 is out!\n"
+                "Added map spot recommendations and release notifications\n"
                 "Download: <https://github.com/smobcraft/GrindOnly/"
                 "releases/download/v1.8.0/GrindOnly.zip>"
             ],
@@ -132,9 +141,53 @@ class TestNotificationPoller(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(messages), 2)
         self.assertEqual(messages.count(
             "Grind Only v1.8.0 is out!\n"
+            "Added map spot recommendations and release notifications\n"
             "Download: <https://github.com/smobcraft/GrindOnly/"
             "releases/download/v1.8.0/GrindOnly.zip>"
         ), 1)
+
+    async def test_release_description_is_brief_and_omits_links_and_attributions(self):
+        self.releases = [
+            stable_release(
+                18,
+                "v1.8.0",
+                body=(
+                    "<!-- Generated release notes -->\n"
+                    "## What's Changed\n"
+                    "### Features\n"
+                    "* feat: level-based spot suggestions by @smobcraft "
+                    "in https://github.com/smobcraft/GrindOnly/pull/18\n"
+                    "* fix: invisible map markers by @copilot "
+                    "in https://github.com/smobcraft/GrindOnly/pull/19\n"
+                    "* feat: this third item should be omitted\n"
+                    "\n**Full Changelog**: https://example.com/changes"
+                ),
+            )
+        ]
+
+        await self.poller.poll_once()
+
+        message = self.deliver.await_args.args[0]
+        self.assertIn(
+            "Added level-based spot suggestions; Fixed invisible map markers",
+            message,
+        )
+        self.assertNotIn("@smobcraft", message)
+        self.assertNotIn("@copilot", message)
+        self.assertNotIn("pull/18", message)
+        self.assertNotIn("third item", message)
+        self.assertNotIn("Full Changelog", message)
+
+    async def test_release_description_is_capped(self):
+        self.releases = [
+            stable_release(20, "v1.8.2", body="* feat: " + ("x" * 300))
+        ]
+
+        await self.poller.poll_once()
+
+        summary = self.deliver.await_args.args[0].splitlines()[1]
+        self.assertLessEqual(len(summary), 240)
+        self.assertTrue(summary.endswith("..."))
 
     async def test_drafts_and_prereleases_are_not_announced(self):
         self.releases = [

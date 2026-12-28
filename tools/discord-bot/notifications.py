@@ -14,6 +14,14 @@ RELEASE_TAG_RE = re.compile(
     r"v?(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 )
 REPOSITORY_RE = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+RELEASE_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+RELEASE_ATTRIBUTION_RE = re.compile(r"\s+by\s+@[^\s]+(?:\s+in\s+\S+)?$")
+RELEASE_URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
+RELEASE_CHANGE_RE = re.compile(
+    r"^(feat|fix|docs|perf|refactor|chore)(?:\([^)]*\))?:\s*(.+)$",
+    re.IGNORECASE,
+)
+RELEASE_SUMMARY_MAX_LENGTH = 240
 
 
 class GitHubResponseError(Exception):
@@ -76,6 +84,74 @@ def _is_stable_release(release):
     )
 
 
+def _release_summary(body):
+    if not isinstance(body, str):
+        return "No release summary provided."
+
+    bullets = []
+    paragraph = None
+    in_comment = False
+    for raw_line in body.splitlines():
+        line = raw_line.strip()
+        if in_comment:
+            if "-->" in line:
+                in_comment = False
+            continue
+        if "<!--" in line:
+            if "-->" not in line:
+                in_comment = True
+            line = line.split("<!--", 1)[0].strip()
+            if not line:
+                continue
+        if line.startswith("**Full Changelog**"):
+            break
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith(("* ", "- ")):
+            bullets.append(line[2:].strip())
+            if len(bullets) == 2:
+                break
+        elif paragraph is None:
+            paragraph = line
+
+    summary_lines = bullets or ([paragraph] if paragraph else [])
+    summaries = []
+    verbs = {
+        "feat": "Added",
+        "fix": "Fixed",
+        "docs": "Updated documentation:",
+        "perf": "Improved",
+        "refactor": "Refactored",
+        "chore": "Maintenance:",
+    }
+    for line in summary_lines:
+        line = RELEASE_LINK_RE.sub(r"\1", line)
+        line = RELEASE_ATTRIBUTION_RE.sub("", line)
+        line = RELEASE_URL_RE.sub("", line)
+        line = re.sub(r"(?<!\w)@[\w-]+", "", line)
+        line = re.sub(r"\*\*(.*?)\*\*", r"\1", line)
+        line = re.sub(r"`([^`]*)`", r"\1", line)
+        line = re.sub(r"\s+", " ", line).strip(" \t\r\n.-:")
+        if not line:
+            continue
+        change = RELEASE_CHANGE_RE.fullmatch(line)
+        if change:
+            verb = verbs[change.group(1).lower()]
+            line = f"{verb} {change.group(2)}"
+        summaries.append(line)
+
+    if not summaries:
+        return "No release summary provided."
+    summary = discord.utils.escape_markdown("; ".join(summaries))
+    if len(summary) > RELEASE_SUMMARY_MAX_LENGTH:
+        summary = summary[: RELEASE_SUMMARY_MAX_LENGTH - 3]
+        boundary = summary.rfind(" ")
+        if boundary > RELEASE_SUMMARY_MAX_LENGTH // 2:
+            summary = summary[:boundary]
+        summary = summary.rstrip() + "..."
+    return summary
+
+
 def _release_message(repository, release):
     tag = release["tag_name"]
     if (
@@ -88,7 +164,11 @@ def _release_message(repository, release):
         f"https://github.com/{repository}/releases/download/"
         f"{quote(tag, safe='')}/GrindOnly.zip"
     )
-    return f"Grind Only v{version} is out!\nDownload: <{download}>"
+    summary = _release_summary(release.get("body"))
+    return (
+        f"Grind Only v{version} is out!\n{summary}\n"
+        f"Download: <{download}>"
+    )
 
 
 def _utc_timestamp():
