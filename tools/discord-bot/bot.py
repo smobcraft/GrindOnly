@@ -1,10 +1,12 @@
 import asyncio
 import os
 import logging
+import ssl
 import discord
 from discord import app_commands
 from discord.ext import tasks
 import aiohttp
+import truststore
 from urllib.parse import urlsplit
 from dotenv import load_dotenv
 from pathlib import Path
@@ -24,6 +26,7 @@ CHANNEL = CONFIG.feedback_channel_id
 REPO = 'smobcraft/GrindOnly'
 BASE = 'https://api.github.com/repos/' + REPO
 TOKEN = CONFIG.github_token
+GITHUB_SSL_CONTEXT = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 DOWNLOAD = f'https://github.com/{REPO}/releases/latest/download/GrindOnly.zip'
 guild = discord.Object(id=GUILD)
 STATE = BotState(CONFIG.database_path)
@@ -66,7 +69,11 @@ tree = RestrictedTree(client)
 
 async def github(method, path, **kwargs):
     headers = {'Authorization': 'Bearer '+TOKEN, 'Accept':'application/vnd.github+json', 'X-GitHub-Api-Version':'2022-11-28'}
-    async with aiohttp.ClientSession(headers=headers, timeout=aiohttp.ClientTimeout(total=20)) as session:
+    async with aiohttp.ClientSession(
+        headers=headers,
+        timeout=aiohttp.ClientTimeout(total=20),
+        connector=aiohttp.TCPConnector(ssl=GITHUB_SSL_CONTEXT),
+    ) as session:
         async with session.request(method, BASE+path, **kwargs) as response:
             response.raise_for_status()
             return await response.json()
