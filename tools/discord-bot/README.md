@@ -12,6 +12,14 @@ Use the already-created virtual environment from PowerShell in this directory:
 
 Or run `start-bot.cmd`. The launcher uses the existing virtual environment and keeps the process in the bot directory. Do not create a new environment or install global dependencies for routine operation.
 
+After updating the bot, refresh its virtual environment if `requirements.txt` changed:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+GitHub API requests validate TLS using the operating system's native certificate store; certificate verification is not disabled.
+
 To start the bot automatically when you sign in to Windows, run `.\install-login-startup.ps1` from this directory. It installs a shortcut in your user Startup folder, requires no administrator rights, and stores no Windows password. The bot runs as your user and uses the existing `.env`, virtual environment, database, and logs in this folder. Remove the shortcut with `.\install-login-startup.ps1 -Unregister`.
 
 The command stays in the foreground while the bot runs; that is expected. Startup logs report state initialization, slash-command synchronization, and `Discord client is ready.` Use `/health` in the configured feedback channel to confirm the bot responds. If startup stops at a particular stage or reports an error, inspect the latest sanitized messages in `logs/bot.log`. Press Ctrl+C to stop it cleanly.

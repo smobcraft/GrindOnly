@@ -1,10 +1,11 @@
 import asyncio
+import ssl
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 import logging
 
 import aiohttp
@@ -99,6 +100,41 @@ class TestBotStartupLogging(unittest.IsolatedAsyncioTestCase):
                 "Discord client is ready.",
             ],
         )
+
+
+class TestGitHubTLS(unittest.IsolatedAsyncioTestCase):
+    async def test_github_requests_use_native_tls_with_verification(self):
+        response = SimpleNamespace(
+            raise_for_status=Mock(),
+            json=AsyncMock(return_value={"private": False}),
+        )
+        request_context = AsyncMock()
+        request_context.__aenter__.return_value = response
+        request_context.__aexit__.return_value = False
+        session = SimpleNamespace(request=Mock(return_value=request_context))
+        session_context = AsyncMock()
+        session_context.__aenter__.return_value = session
+        session_context.__aexit__.return_value = False
+        connector = object()
+
+        with patch.object(
+            bot.aiohttp, "TCPConnector", return_value=connector
+        ) as connector_factory:
+            with patch.object(
+                bot.aiohttp, "ClientSession", return_value=session_context
+            ) as session_factory:
+                result = await bot.github("GET", "")
+
+        self.assertEqual(result, {"private": False})
+        connector_factory.assert_called_once_with(
+            ssl=bot.GITHUB_SSL_CONTEXT
+        )
+        self.assertIs(
+            session_factory.call_args.kwargs["connector"],
+            connector,
+        )
+        self.assertEqual(bot.GITHUB_SSL_CONTEXT.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(bot.GITHUB_SSL_CONTEXT.check_hostname)
 
 
 class TestPollBackoff(unittest.IsolatedAsyncioTestCase):
