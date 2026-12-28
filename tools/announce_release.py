@@ -219,8 +219,22 @@ def send_discord_message(webhook_url, message):
     try:
         with urlopen(request, timeout=20):
             return
-    except (HTTPError, URLError, TimeoutError) as error:
-        raise RuntimeError("Discord webhook delivery failed") from error
+    except HTTPError as error:
+        try:
+            response = json.loads(error.read(4096))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            response = None
+        discord_code = response.get("code") if isinstance(response, dict) else None
+        details = f"HTTP {error.code}"
+        if type(discord_code) is int:
+            details += f" (Discord error {discord_code})"
+        raise RuntimeError(f"Discord webhook delivery failed: {details}") from error
+    except URLError as error:
+        raise RuntimeError(
+            "Discord webhook delivery failed due to a network error"
+        ) from error
+    except TimeoutError as error:
+        raise RuntimeError("Discord webhook delivery timed out") from error
 
 
 def main(environment=None):

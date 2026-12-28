@@ -1,5 +1,7 @@
 import json
 import unittest
+from io import BytesIO
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 from tools.announce_release import (
@@ -167,6 +169,47 @@ class TestReleaseAnnouncement(unittest.TestCase):
         self.assertEqual(request.get_method(), "POST")
         self.assertEqual(payload["content"], "Grind Only v1.7.0 is out!")
         self.assertEqual(payload["allowed_mentions"], {"parse": []})
+
+    def test_delivery_error_reports_http_and_discord_codes_without_webhook_url(self):
+        from tools import announce_release
+
+        webhook_url = "https://discord.com/api/webhooks/123456/secret-token"
+        error = HTTPError(
+            webhook_url,
+            404,
+            "Not Found",
+            {},
+            BytesIO(b'{"message":"Unknown Webhook","code":10015}'),
+        )
+        with patch.object(announce_release, "urlopen", side_effect=error):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                r"HTTP 404 \(Discord error 10015\)",
+            ) as raised:
+                send_discord_message(webhook_url, "test")
+
+        self.assertNotIn(webhook_url, str(raised.exception))
+        self.assertNotIn("secret-token", str(raised.exception))
+
+    def test_delivery_error_without_json_body_still_reports_http_status(self):
+        from tools import announce_release
+
+        error = HTTPError(
+            "https://discord.com/api/webhooks/123456/secret-token",
+            502,
+            "Bad Gateway",
+            {},
+            BytesIO(b"not-json"),
+        )
+        with patch.object(announce_release, "urlopen", side_effect=error):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "Discord webhook delivery failed: HTTP 502",
+            ):
+                send_discord_message(
+                    "https://discord.com/api/webhooks/123456/secret-token",
+                    "test",
+                )
 
 
 if __name__ == "__main__":
